@@ -737,6 +737,21 @@ export async function settleInvoicePaid(params: {
     return { settled: true, invoice };
   }
 
+  // Atomic idempotency claim so concurrent webhook + sync cannot double-settle
+  const now = new Date().toISOString();
+  const claimed = await dbGet<{ id: string }>(
+    `UPDATE invoices SET status = 'paid', paid_at = $1
+     WHERE id = $2 AND status <> 'paid'
+     RETURNING id`,
+    [now, invoice.id]
+  );
+  if (!claimed) {
+    const latest = await dbGet<Invoice>(`SELECT * FROM invoices WHERE id = $1`, [
+      invoice.id,
+    ]);
+    return { settled: true, invoice: latest ?? invoice };
+  }
+
   const clock = (await dbGet<SimClock>(
     `SELECT current_day, credit_balance_usd FROM sim_clock WHERE id = 1`
   )) ?? { current_day: 0, credit_balance_usd: 500 };
@@ -776,8 +791,6 @@ export async function settleInvoicePaid(params: {
     spotRate,
     stripeRef: params.stripeRef ?? invoice.stripe_invoice_id,
   });
-
-  const now = new Date().toISOString();
 
   // Close financing & FX cover
   if (financing) {
@@ -859,16 +872,12 @@ export async function settleInvoicePaid(params: {
     );
   }
 
-  await dbRun(
-    `UPDATE invoices SET status = 'paid', paid_at = $1 WHERE id = $2`,
-    [now, invoice.id]
-  );
-
   // Append this payment into buyer_history so data compounds (PRD 2.2!)
   const daysLate = Math.max(0, clock.current_day - invoice.due_day);
   await dbRun(
     `INSERT INTO buyer_history (id, buyer_id, invoice_ref, amount, currency, days_late, paid_day)
-     VALUES ($1, $2, $3, $4, 'USD', $5, $6)`,
+     VALUES ($1, $2, $3, $4, 'USD', $5, $6)
+     ON CONFLICT (id) DO NOTHING`,
     [
       `hist_${invoice.id}`,
       invoice.buyer_id,
