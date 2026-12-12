@@ -47,7 +47,7 @@ export function FxPathChart({
           </p>
         </div>
         {activeCover && (
-          <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 font-mono">
+          <span className="tag bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 font-mono">
             Your Rate Lock: {activeCover.locked_rate.toFixed(2)} PLN
           </span>
         )}
@@ -58,15 +58,15 @@ export function FxPathChart({
           <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="spotGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.22} />
-                <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                <stop offset="5%" stopColor="#8a82d9" stopOpacity={0.22} />
+                <stop offset="95%" stopColor="#8a82d9" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#64748b" }} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#ebe6df" />
+            <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#7d7f86" }} />
             <YAxis
               domain={["auto", "auto"]}
-              tick={{ fontSize: 11, fill: "#64748b" }}
+              tick={{ fontSize: 11, fill: "#7d7f86" }}
               tickFormatter={(v: number) => v.toFixed(2)}
               width={48}
             />
@@ -78,12 +78,12 @@ export function FxPathChart({
             {activeCover && (
               <ReferenceLine
                 y={activeCover.locked_rate}
-                stroke="#059669"
+                stroke="#74bd94"
                 strokeDasharray="4 4"
                 label={{
                   value: `Locked ${activeCover.locked_rate.toFixed(2)}`,
                   position: "insideTopRight",
-                  fill: "#059669",
+                  fill: "#74bd94",
                   fontSize: 11,
                 }}
               />
@@ -92,7 +92,7 @@ export function FxPathChart({
               type="monotone"
               dataKey="spot"
               name="Market Rate"
-              stroke="#4f46e5"
+              stroke="#8a82d9"
               strokeWidth={2.5}
               fill="url(#spotGrad)"
               connectNulls={false}
@@ -101,7 +101,7 @@ export function FxPathChart({
               type="monotone"
               dataKey="projected"
               name="Forecast"
-              stroke="#94a3b8"
+              stroke="#a8a49e"
               strokeDasharray="4 4"
               strokeWidth={1.5}
               fill="none"
@@ -164,10 +164,10 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
               data={data}
               margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#64748b" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#ebe6df" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#7d7f86" }} />
               <YAxis
-                tick={{ fontSize: 11, fill: "#64748b" }}
+                tick={{ fontSize: 11, fill: "#7d7f86" }}
                 tickFormatter={(v: number) => `$${v}`}
                 width={44}
               />
@@ -181,14 +181,14 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
                 dataKey="financing"
                 name="Early Cash Fee"
                 stackId="a"
-                fill="#4f46e5"
+                fill="#8a82d9"
                 radius={[0, 0, 0, 0]}
               />
               <Bar
                 dataKey="fxCover"
                 name="Rate Lock Fee"
                 stackId="a"
-                fill="#10b981"
+                fill="#9fd6b6"
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>

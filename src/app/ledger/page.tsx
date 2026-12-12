@@ -5,6 +5,22 @@ import { Activity, BookOpen, CheckCircle2, ChevronDown, ChevronUp } from "lucide
 import { useTenor } from "@/components/TenorContext";
 import { round2 } from "@/lib/domain";
 
+function movementLabel(type: string): string {
+  const known: Record<string, string> = {
+    advance: "Advance paid",
+    interest: "Lender interest",
+    platform_fee: "Service fee",
+    cover_premium: "Rate lock fee",
+    fx_result: "Exchange rate result",
+    repayment: "Lender repaid",
+    payout: "Final payout",
+    exchange_fee: "Exchange fee",
+  };
+  if (known[type]) return known[type];
+  const words = type.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export default function LedgerPage() {
   const { state, loading } = useTenor();
   const [showTechAudit, setShowTechAudit] = useState(false);
@@ -77,7 +93,7 @@ export default function LedgerPage() {
                     <div className="font-mono text-sm font-bold text-slate-900">
                       {inv.invoice_number} — Final Breakdown
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    <span className="inline-flex items-center gap-1 tag bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {balanced ? "Reconciled ✓" : "Check"}
                     </span>
@@ -98,7 +114,7 @@ export default function LedgerPage() {
                       <dd className="font-mono">${finRepaid.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <dt>→ Tenor Daily Service Fee</dt>
+                      <dt>→ The Pir daily service fee</dt>
                       <dd className="font-mono">${platformFee.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
@@ -164,8 +180,8 @@ export default function LedgerPage() {
                         {row.party}
                       </td>
                       <td className="py-2 pr-3">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          {row.type}
+                        <span className="text-slate-700">
+                          {movementLabel(row.type)}
                         </span>
                       </td>
                       <td className="py-2 pr-3 font-mono font-bold text-slate-900">
@@ -265,7 +281,7 @@ export default function LedgerPage() {
                         </td>
                         <td className="py-2 pr-3">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            className={`tag px-2 py-0.5 text-[10px] font-bold ${
                               m.mode === "stripe_live"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-slate-100 text-slate-600"

@@ -63,7 +63,7 @@ export default function BuyerDirectoryPage() {
                       {inv.invoice_number}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      className={`inline-flex items-center gap-1 tag px-2.5 py-0.5 text-[11px] font-bold ${
                         inv.status === "paid"
                           ? "bg-emerald-100 text-emerald-800"
                           : inv.status === "open"

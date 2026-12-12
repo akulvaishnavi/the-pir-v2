@@ -7,14 +7,13 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Award,
   CheckCircle2,
   ExternalLink,
   FilePlus2,
-  History,
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import { BuyerTrackRecord } from "@/components/BuyerTrackRecord";
 import { useTenor } from "@/components/TenorContext";
 import { FxPathChart, MeterBurnChart } from "@/components/ChartsPanel";
 import {
@@ -38,7 +37,6 @@ export default function SupplierInvoicesPage() {
   const [fxToggleByInvoice, setFxToggleByInvoice] = useState<
     Record<string, boolean>
   >({});
-  const [expandedBuyerId, setExpandedBuyerId] = useState<string | null>(null);
 
   if (loading || !state) {
     return (
@@ -169,7 +167,7 @@ export default function SupplierInvoicesPage() {
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
-            Rate Protection Savings
+            {activeCover ? "Rate lock savings" : "Today's exchange rate"}
           </div>
           {activeCover ? (
             (() => {
@@ -242,7 +240,7 @@ export default function SupplierInvoicesPage() {
                   {selectedBuyer.avg_days_late}d avg delay
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-bold ${
+                  className={`tag px-2 py-0.5 font-bold ${
                     selectedBuyer.rating === "A"
                       ? "bg-emerald-100 text-emerald-800"
                       : selectedBuyer.rating === "B"
@@ -391,7 +389,7 @@ export default function SupplierInvoicesPage() {
                           {inv.invoice_number}
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          className={`tag px-2.5 py-0.5 text-[11px] font-bold ${
                             inv.status === "paid"
                               ? "bg-emerald-100 text-emerald-800"
                               : isOverdue
@@ -531,7 +529,7 @@ export default function SupplierInvoicesPage() {
                                     {fin?.name ?? b.financier_id}
                                   </span>
                                   {idx === 0 && (
-                                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                                    <span className="tag bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
                                       BEST PRICE
                                     </span>
                                   )}
@@ -710,106 +708,11 @@ export default function SupplierInvoicesPage() {
         <MeterBurnChart meterLogs={state.meterLogs} />
       </div>
 
-      {/* Buyer Payment Track Record (Visible to Supplier to Vet Buyers) */}
-      <section id="buyer-track-record" className="space-y-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <History className="h-4 w-4 text-indigo-600" />
-            Buyer Payment Track Record
-          </h2>
-          <p className="text-xs text-slate-500">
-            Lenders use this verified payment history—alongside invoice term and
-            FX volatility—to price your receivable.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {state.buyers.map((b) => {
-            const isExpanded = expandedBuyerId === b.company.id;
-            return (
-              <div
-                key={b.company.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-sm font-bold text-slate-900">
-                      {b.company.name}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {b.company.country} · {b.invoices_paid} historical
-                      invoices
-                    </div>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      b.rating === "A"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : b.rating === "B"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-rose-100 text-rose-800"
-                    }`}
-                  >
-                    <Award className="h-3 w-3" /> Score {b.rating}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
-                  <div>
-                    <div className="text-slate-500">Avg Delay</div>
-                    <div className="font-mono font-bold text-slate-900">
-                      {b.avg_days_late} days
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500">On-Time Rate</div>
-                    <div className="font-mono font-bold text-slate-900">
-                      {b.on_time_pct}%
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedBuyerId(isExpanded ? null : b.company.id)
-                  }
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
-                >
-                  {isExpanded
-                    ? "Hide past invoices"
-                    : `View ${b.history.length} past payments`}
-                </button>
-
-                {isExpanded && (
-                  <div className="max-h-44 overflow-y-auto border-t border-slate-100 pt-2 space-y-1 text-[11px]">
-                    {b.history.map((h) => (
-                      <div
-                        key={h.id}
-                        className="flex justify-between font-mono text-slate-600"
-                      >
-                        <span>{h.invoice_ref}</span>
-                        <span>${h.amount.toLocaleString()}</span>
-                        <span
-                          className={
-                            h.days_late <= 3
-                              ? "text-emerald-700 font-semibold"
-                              : h.days_late <= 15
-                                ? "text-amber-700 font-semibold"
-                                : "text-rose-700 font-semibold"
-                          }
-                        >
-                          {h.days_late === 0 ? "On time" : `+${h.days_late}d`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <BuyerTrackRecord
+        buyers={state.buyers}
+        title="Buyer payment track record"
+        description="Lenders price your invoice on this verified history, plus the payment term and exchange-rate volatility."
+      />
     </div>
   );
 }

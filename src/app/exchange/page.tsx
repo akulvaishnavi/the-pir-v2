@@ -89,7 +89,7 @@ export default function ExchangePage() {
                     <span className="font-mono text-sm font-bold text-slate-900">
                       {inv.invoice_number}
                     </span>
-                    <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                    <span className="tag bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
                       {inv.status === "approved"
                         ? "Offers Open (Locked to Day " + inv.due_day + ")"
                         : inv.status === "financed"
@@ -217,7 +217,7 @@ export default function ExchangePage() {
                               </button>
                             ) : (
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${
+                                className={`tag px-2 py-0.5 text-[11px] font-bold uppercase ${
                                   b.status === "accepted"
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-slate-100 text-slate-500"

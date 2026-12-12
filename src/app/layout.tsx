@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tenor — Cross-Border Receivables & Daily FX Cover on Stripe",
+  title: "The Pir — Cross-Border Invoices, Paid on Day 1",
   description:
     "Every risk on an unpaid invoice, priced by the day. Real Stripe test-mode invoicing, billing meters, credit grants, and webhook settlement.",
 };
@@ -36,7 +36,7 @@ export default function RootLayout({
           <Suspense
             fallback={
               <div className="p-8 text-center text-sm text-slate-500">
-                Loading Tenor...
+                Loading The Pir…
               </div>
             }
           >

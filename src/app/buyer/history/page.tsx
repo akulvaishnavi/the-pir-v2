@@ -47,7 +47,7 @@ export default function BuyerHistoryPage() {
                 </div>
               </div>
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                className={`inline-flex items-center gap-1 tag px-2.5 py-0.5 text-xs font-bold ${
                   b.rating === "A"
                     ? "bg-emerald-100 text-emerald-800"
                     : b.rating === "B"

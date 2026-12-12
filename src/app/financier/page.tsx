@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertTriangle, Landmark, Lock, RefreshCw, Wallet } from "lucide-react";
+import { BuyerTrackRecord } from "@/components/BuyerTrackRecord";
 import { useTenor } from "@/components/TenorContext";
 import {
   OVERDUE_LENDER_STEPUP,
@@ -184,7 +185,7 @@ export default function FinancierPage() {
                       </td>
                       <td className="py-3 pr-3">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          className={`inline-flex items-center gap-1 tag px-2 py-0.5 text-[11px] font-bold ${
                             f.status === "settled"
                               ? "bg-emerald-100 text-emerald-800"
                               : isPastDue
@@ -257,6 +258,14 @@ export default function FinancierPage() {
           </div>
         )}
       </div>
+
+      <BuyerTrackRecord
+        buyers={state.buyers}
+        invoices={state.invoices}
+        showExposure
+        title="Buyer track records"
+        description="The payment history behind every price you quote: on-time rate, average delay and open invoices per buyer."
+      />
     </div>
   );
 }

@@ -87,7 +87,7 @@ export default function SupplierOnboardingEntryPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              Welcome to Tenor — Invoice Billing &amp; Instant Working Capital
+              Welcome to The Pir
             </h1>
             <p className="text-xs text-slate-500">
               Turn 60-day cross-border invoices into day-1 cash in your local
@@ -162,7 +162,7 @@ export default function SupplierOnboardingEntryPage() {
               </div>
             </div>
             {state.onboarded && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+              <span className="inline-flex items-center gap-1 tag bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Onboarded
               </span>
             )}
@@ -263,7 +263,7 @@ export default function SupplierOnboardingEntryPage() {
         {/* Plain-English Value Explainer */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
           <h3 className="text-sm font-bold text-slate-900">
-            How Tenor Works for Suppliers
+            How The Pir works
           </h3>
 
           <div className="space-y-3.5 text-xs text-slate-600">

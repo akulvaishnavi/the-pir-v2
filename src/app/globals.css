@@ -1,19 +1,162 @@
 @import "tailwindcss";
 
+/*
+ * The Pir — soft pastel theme.
+ * Tailwind's stock palettes are remapped to calm, low-contrast tones so every
+ * existing utility (slate/indigo/emerald/rose/amber/sky) picks up the theme.
+ * Text colours (700–900) stay above WCAG AA on light grounds.
+ */
+@theme {
+  --color-slate-50: #faf8f5;
+  --color-slate-100: #f3efe9;
+  --color-slate-200: #ebe6df;
+  --color-slate-300: #dcd6ce;
+  --color-slate-400: #a8a49e;
+  --color-slate-500: #7d7f86;
+  --color-slate-600: #6a6f7b;
+  --color-slate-700: #555a66;
+  --color-slate-800: #444955;
+  --color-slate-900: #3a3f4b;
+  --color-slate-950: #2c303a;
+
+  --color-indigo-50: #f5f3fd;
+  --color-indigo-100: #ebe8fc;
+  --color-indigo-200: #d9d5fa;
+  --color-indigo-300: #c4bef4;
+  --color-indigo-400: #a59ee8;
+  --color-indigo-500: #8a82d9;
+  --color-indigo-600: #6d64c4;
+  --color-indigo-700: #5a52ad;
+  --color-indigo-800: #4a43a0;
+  --color-indigo-900: #3d3880;
+  --color-indigo-950: #2c2860;
+
+  --color-emerald-50: #f1f9f4;
+  --color-emerald-100: #ddf3e6;
+  --color-emerald-200: #c3e8d2;
+  --color-emerald-300: #9fd6b6;
+  --color-emerald-400: #74bd94;
+  --color-emerald-500: #4f9f74;
+  --color-emerald-600: #3f8a62;
+  --color-emerald-700: #2e6b4a;
+  --color-emerald-800: #285c40;
+  --color-emerald-900: #214b35;
+
+  --color-rose-50: #fdf4f1;
+  --color-rose-100: #fbe1da;
+  --color-rose-200: #f6cbbf;
+  --color-rose-300: #eeab9a;
+  --color-rose-400: #e08a75;
+  --color-rose-500: #cd6d56;
+  --color-rose-600: #b65a44;
+  --color-rose-700: #9a4330;
+  --color-rose-800: #7f3727;
+  --color-rose-900: #682d21;
+
+  --color-amber-50: #fdf8ea;
+  --color-amber-100: #fbf0cf;
+  --color-amber-200: #f6e2a6;
+  --color-amber-300: #efcf78;
+  --color-amber-400: #e2b754;
+  --color-amber-500: #c99a35;
+  --color-amber-600: #a87d25;
+  --color-amber-700: #7a5c12;
+  --color-amber-800: #644b10;
+  --color-amber-900: #523e0f;
+
+  --color-sky-50: #f2f7fd;
+  --color-sky-100: #dcebfa;
+  --color-sky-200: #c3dcf5;
+  --color-sky-300: #9cc4ec;
+  --color-sky-400: #6fa6dd;
+  --color-sky-500: #4f8bc7;
+  --color-sky-600: #3d74ab;
+  --color-sky-700: #2f5e8c;
+  --color-sky-800: #284f75;
+  --color-sky-900: #224260;
+
+  --shadow-xs: 0 1px 1px rgb(58 63 75 / 0.03);
+  --shadow-sm: 0 1px 2px rgb(58 63 75 / 0.04);
+  --shadow-md: 0 4px 12px -4px rgb(58 63 75 / 0.08);
+  --shadow-lg: 0 10px 28px -12px rgb(58 63 75 / 0.12);
+}
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #faf8f5;
+  --foreground: #3a3f4b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Money and figures use the sans face with tabular numerals, not a code font */
+  --font-mono: var(--font-geist-sans);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Calmer weights than Tailwind's bold */
+.font-bold {
+  font-weight: 650;
+}
+.font-extrabold,
+.font-black {
+  font-weight: 700;
+}
+
+/* Uppercase tracked eyebrow labels read as sentence-case captions */
+.uppercase.tracking-wider,
+.uppercase.tracking-wide {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/*
+ * Status tag: plain text with a small leading square instead of a filled pill.
+ * Unlayered, so it wins over the layered utilities left on the element.
+ */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.75;
+  flex: none;
+}
+.tag > svg {
+  display: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-indigo-400);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

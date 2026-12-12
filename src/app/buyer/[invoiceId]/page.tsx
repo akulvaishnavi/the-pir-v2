@@ -167,7 +167,7 @@ function BuyerInvoiceApprovalInner() {
                 Confirm Goods Received
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800 shrink-0">
+              <span className="inline-flex items-center gap-1.5 tag bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800 shrink-0">
                 <CheckCircle2 className="h-4 w-4" /> Confirmed
               </span>
             )}
@@ -221,7 +221,15 @@ function BuyerInvoiceApprovalInner() {
 
                 <button
                   type="button"
-                  disabled={Boolean(busy)}
+                  disabled={
+                    Boolean(busy) ||
+                    (!state.stripe.configured && invoice.status === "open")
+                  }
+                  title={
+                    invoice.status === "open"
+                      ? "Available after you confirm receipt in step 1"
+                      : undefined
+                  }
                   onClick={() =>
                     void syncInvoice(invoice.id, !state.stripe.configured)
                   }
@@ -233,6 +241,11 @@ function BuyerInvoiceApprovalInner() {
                     : "Simulate Instant Payment"}
                 </button>
               </div>
+              {invoice.status === "open" && (
+                <p className="text-xs text-slate-500">
+                  Confirm you received the goods or services in step 1 to unlock payment.
+                </p>
+              )}
 
               {invoice.hosted_url && (
                 <p className="text-xs text-slate-500">
