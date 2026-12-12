@@ -3,49 +3,35 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  Activity,
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Award,
   CheckCircle2,
-  Coins,
   ExternalLink,
   FilePlus2,
   History,
   Lock,
   ShieldCheck,
-  TrendingUp,
 } from "lucide-react";
 import { useTenor } from "@/components/TenorContext";
 import { FxPathChart, MeterBurnChart } from "@/components/ChartsPanel";
 import {
   FX_COVER_DAILY_PREMIUM,
-  PLATFORM_SPREAD_DAILY,
   computeFxMarkToMarket,
+  computeReceivableNetSummary,
+  computeReceivablePricingBreakdown,
   impliedAnnualRatePct,
   round2,
-  suggestedDailyRateForRating,
 } from "@/lib/domain";
 
 export default function SupplierInvoicesPage() {
-  const {
-    state,
-    loading,
-    busy,
-    createInvoice,
-    fixInvoiceRate,
-    acceptBid,
-    syncInvoice,
-  } = useTenor();
+  const { state, loading, busy, createInvoice, acceptBid } = useTenor();
 
   const [buyerId, setBuyerId] = useState("buy_acme");
   const [amount, setAmount] = useState("20000");
   const [termsDays, setTermsDays] = useState("60");
-  const [fixedRatePctOverride, setFixedRatePctOverride] = useState<
-    string | null
-  >(null);
-  const [rateDraftByInvoice, setRateDraftByInvoice] = useState<
-    Record<string, string>
-  >({});
   const [description, setDescription] = useState(
     "Cross-border software engineering sprint (Net-60)"
   );
@@ -65,38 +51,50 @@ export default function SupplierInvoicesPage() {
   const supplier = state.supplier;
   const selectedBuyer =
     state.buyers.find((b) => b.company.id === buyerId) ?? null;
-  const defaultSuggestedPct = (
-    suggestedDailyRateForRating(selectedBuyer?.rating ?? "A") * 100
-  ).toFixed(3);
-  const fixedRatePct = fixedRatePctOverride ?? defaultSuggestedPct;
   const activeCover =
     state.fxCovers.find((c) => c.status === "active") ??
     state.fxCovers[0] ??
     null;
 
   const totalCreditUsed = round2(500 - state.clock.credit_balance_usd);
+  const financingDollarDays = state.meterLogs
+    .filter((m) => m.meter === "financing_dollar_days")
+    .reduce((sum, m) => sum + m.value, 0);
+  const fxDollarDays = state.meterLogs
+    .filter((m) => m.meter === "fx_cover_dollar_days")
+    .reduce((sum, m) => sum + m.value, 0);
+  const liveStripeCount = state.meterLogs.filter(
+    (m) => m.mode === "stripe_live"
+  ).length;
+
+  const previewPricing = computeReceivablePricingBreakdown({
+    rating: selectedBuyer?.rating ?? "A",
+    termsDays: Number(termsDays) || 60,
+    lenderIndex: 0,
+  });
+  const previewNet = computeReceivableNetSummary({
+    invoiceAmount: Number(amount) || 20000,
+    termsDays: Number(termsDays) || 60,
+    dailyRate: previewPricing.totalDailyRate,
+    advancePct: previewPricing.advancePct,
+    includeFxCover: true,
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = Number(amount);
     const numericTerms = Number(termsDays);
-    const numericDailyRate = Number(fixedRatePct) / 100;
     if (!numericAmount || numericAmount <= 0) return;
     await createInvoice({
       buyerId,
       amount: numericAmount,
       termsDays: numericTerms || 60,
       description,
-      fixedDailyRate:
-        !Number.isNaN(numericDailyRate) && numericDailyRate > 0
-          ? numericDailyRate
-          : undefined,
     });
   };
 
   return (
     <div className="space-y-6">
-      {/* Gentle onboarding reminder if user skipped Step 1 */}
       {!state.onboarded && (
         <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-indigo-950">
@@ -113,7 +111,7 @@ export default function SupplierInvoicesPage() {
         </div>
       )}
 
-      {/* Simple Summary Cards */}
+      {/* Summary KPIs + Stripe Usage-Based Billing Spotlight */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">Your Business</div>
@@ -126,6 +124,22 @@ export default function SupplierInvoicesPage() {
               ${(supplier?.wallet_balance ?? 0).toLocaleString()}
             </span>{" "}
             · Home: {supplier?.home_currency ?? "PLN"}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">
+              Stripe Usage Meters
+            </span>
+            <Activity className="h-3.5 w-3.5 text-indigo-600" />
+          </div>
+          <div className="mt-1 text-sm font-bold font-mono text-indigo-700">
+            ${financingDollarDays.toLocaleString()} fin · $
+            {fxDollarDays.toLocaleString()} fx
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Dollar-days metered ({liveStripeCount} live Stripe events)
           </div>
         </div>
 
@@ -148,31 +162,14 @@ export default function SupplierInvoicesPage() {
             />
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Used so far: ${totalCreditUsed.toFixed(2)}
+            Burned: ${totalCreditUsed.toFixed(2)} across {state.meterLogs.length}{" "}
+            ticks
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
-            Today&apos;s Exchange Rate
-          </div>
-          <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
-            {state.currentSpotRate.toFixed(2)} PLN
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {activeCover ? (
-              <span className="text-emerald-700 font-medium">
-                Your rate locked at {activeCover.locked_rate.toFixed(2)} PLN
-              </span>
-            ) : (
-              "per 1 USD (Day " + state.clock.current_day + ")"
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium text-slate-500">
-            Saved by Rate Lock
+            Rate Protection Savings
           </div>
           {activeCover ? (
             (() => {
@@ -191,25 +188,26 @@ export default function SupplierInvoicesPage() {
                     {mtm.savedPln.toLocaleString()}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Guaranteed PLN {mtm.lockedPln.toLocaleString()}
+                    Locked @ {activeCover.locked_rate.toFixed(2)} vs spot{" "}
+                    {state.currentSpotRate.toFixed(2)}
                   </div>
                 </>
               );
             })()
           ) : (
             <>
-              <div className="mt-1 text-2xl font-bold font-mono text-slate-400">
-                —
+              <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
+                {state.currentSpotRate.toFixed(2)} PLN
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                Turn on Rate Lock when accepting cash
+                Current rate per 1 USD (Day {state.clock.current_day})
               </div>
             </>
           )}
         </div>
       </div>
 
-      {/* Create Invoice + Active Invoices */}
+      {/* Create Invoice + Active Receivables */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <form
           onSubmit={(e) => void handleCreate(e)}
@@ -228,24 +226,20 @@ export default function SupplierInvoicesPage() {
             </label>
             <select
               value={buyerId}
-              onChange={(e) => {
-                setBuyerId(e.target.value);
-                setFixedRatePctOverride(null);
-              }}
+              onChange={(e) => setBuyerId(e.target.value)}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
             >
               {state.buyers.map((b) => (
                 <option key={b.company.id} value={b.company.id}>
-                  {b.company.name} ({b.company.country}) — Trust Score{" "}
-                  {b.rating}
+                  {b.company.name} ({b.company.country}) — Score {b.rating}
                 </option>
               ))}
             </select>
             {selectedBuyer && (
               <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between">
                 <span>
-                  Track record: <strong>{selectedBuyer.invoices_paid} paid</strong>{" "}
-                  · {selectedBuyer.avg_days_late}d avg delay
+                  History: <strong>{selectedBuyer.invoices_paid} paid</strong> ·{" "}
+                  {selectedBuyer.avg_days_late}d avg delay
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 font-bold ${
@@ -278,45 +272,17 @@ export default function SupplierInvoicesPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Due In
+                Payment Term
               </label>
               <select
                 value={termsDays}
                 onChange={(e) => setTermsDays(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
               >
-                <option value="30">30 days</option>
-                <option value="60">60 days</option>
-                <option value="90">90 days</option>
+                <option value="30">Net-30 (30 days)</option>
+                <option value="60">Net-60 (60 days)</option>
+                <option value="90">Net-90 (90 days)</option>
               </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Daily Rate You Fix for This Buyer (%/day)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0.005"
-                max="0.500"
-                step="0.001"
-                value={fixedRatePct}
-                onChange={(e) => setFixedRatePctOverride(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-              <span className="text-xs font-semibold text-slate-500 shrink-0">
-                %/day
-              </span>
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              You set the rate (lenders match it):{" "}
-              <strong className="text-slate-800">
-                {((Number(fixedRatePct) || 0) * 3.65).toFixed(1)}% annual
-              </strong>{" "}
-              · ~${(((Number(amount) || 0) * 0.9 * (Number(fixedRatePct) || 0)) / 100).toFixed(2)}
-              /day on 90% cash
             </div>
           </div>
 
@@ -332,6 +298,26 @@ export default function SupplierInvoicesPage() {
             />
           </div>
 
+          {/* Transparent Lender Estimate Preview */}
+          <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-[11px] space-y-1">
+            <div className="font-bold text-indigo-950">
+              Estimated Lender Price (once buyer confirms receipt)
+            </div>
+            <div className="flex justify-between text-slate-700">
+              <span>Day-1 Cash ({Math.round(previewPricing.advancePct * 100)}%)</span>
+              <span className="font-mono font-bold">
+                ${previewNet.cashTodayUsd.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-700">
+              <span>Est. Net Receivable Value ({termsDays}d)</span>
+              <span className="font-mono font-bold text-indigo-700">
+                ${previewNet.estNetProceedsUsd.toLocaleString()} (
+                {previewNet.centsOnDollar.toFixed(1)}¢/$)
+              </span>
+            </div>
+          </div>
+
           <button
             type="submit"
             disabled={Boolean(busy)}
@@ -341,15 +327,17 @@ export default function SupplierInvoicesPage() {
           </button>
 
           <p className="text-[11px] text-slate-500">
-            Generates a hosted payment link for your buyer and opens the invoice
-            for early-cash offers once they approve.
+            Sends a Stripe Invoice link to your buyer. Once they confirm goods
+            received, lenders price your receivable automatically.
           </p>
         </form>
 
-        {/* Invoices & Early Cash Offers */}
+        {/* Your Invoices & Receivable Offers */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Your Invoices</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              Your Invoices &amp; Receivable Offers
+            </h2>
             <span className="text-xs text-slate-500">
               {state.invoices.length} invoice(s)
             </span>
@@ -367,47 +355,34 @@ export default function SupplierInvoicesPage() {
               );
               const bids = state.bids
                 .filter((b) => b.invoice_id === inv.id)
-                .sort((a, b) => b.advance_pct - a.advance_pct);
-              const invFixedRate =
-                inv.fixed_daily_rate ?? bids[0]?.daily_rate ?? 0.00028;
-              const draftRatePct =
-                rateDraftByInvoice[inv.id] ?? (invFixedRate * 100).toFixed(3);
+                .sort((a, b) => a.daily_rate - b.daily_rate);
               const financing = state.financings.find(
                 (f) => f.invoice_id === inv.id
               );
               const cover = state.fxCovers.find((c) => c.invoice_id === inv.id);
               const fxEnabled = fxToggleByInvoice[inv.id] ?? true;
-              const bestBid = bids[0];
-
-              const estAdvanceUsd = bestBid
-                ? round2(inv.amount * bestBid.advance_pct)
-                : round2(inv.amount * 0.9);
-              const estLandsPln = round2(
-                estAdvanceUsd * state.currentSpotRate
-              );
-              const estDailyUsd = bestBid
-                ? round2(
-                    estAdvanceUsd *
-                      (bestBid.daily_rate + PLATFORM_SPREAD_DAILY) +
-                      (fxEnabled ? inv.amount * FX_COVER_DAILY_PREMIUM : 0)
-                  )
-                : 0;
+              const isOverdue =
+                inv.status !== "paid" && state.clock.current_day > inv.due_day;
 
               const statusLabel =
                 inv.status === "open"
-                  ? "Waiting for Buyer Approval"
+                  ? "1. Awaiting Goods-Received Confirmation"
                   : inv.status === "approved"
-                    ? "Approved — Offers Ready"
+                    ? "2. Goods Confirmed — Lender Prices Ready"
                     : inv.status === "financed"
-                      ? "Funded Early"
+                      ? isOverdue
+                        ? "3. Overdue — Repricing & Late Penalty Active"
+                        : "3. Receivable Sold — Locked Until Due Date"
                       : inv.status === "paid"
-                        ? "Paid & Settled"
+                        ? "4. Paid & Settled Automatically"
                         : inv.status;
 
               return (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4"
+                  className={`rounded-xl border bg-white p-5 shadow-sm space-y-4 ${
+                    isOverdue ? "border-rose-300" : "border-slate-200"
+                  }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -419,11 +394,13 @@ export default function SupplierInvoicesPage() {
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             inv.status === "paid"
                               ? "bg-emerald-100 text-emerald-800"
-                              : inv.status === "financed"
-                                ? "bg-indigo-100 text-indigo-800"
-                                : inv.status === "approved"
-                                  ? "bg-sky-100 text-sky-800"
-                                  : "bg-amber-100 text-amber-800"
+                              : isOverdue
+                                ? "bg-rose-100 text-rose-800"
+                                : inv.status === "financed"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : inv.status === "approved"
+                                    ? "bg-sky-100 text-sky-800"
+                                    : "bg-amber-100 text-amber-800"
                           }`}
                         >
                           {statusLabel}
@@ -435,15 +412,11 @@ export default function SupplierInvoicesPage() {
                         )}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        Total:{" "}
+                        Face Value:{" "}
                         <strong className="text-slate-900 font-mono">
                           ${inv.amount.toLocaleString()}
                         </strong>{" "}
-                        · Due Day {inv.due_day} ({inv.terms_days}-day terms) ·
-                        Fixed Rate:{" "}
-                        <strong className="font-mono text-indigo-700">
-                          {(invFixedRate * 100).toFixed(3)}%/day
-                        </strong>
+                        · Due Day {inv.due_day} (Net-{inv.terms_days})
                       </div>
                     </div>
 
@@ -453,7 +426,7 @@ export default function SupplierInvoicesPage() {
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
-                        Open as Buyer
+                        Buyer View
                         <ArrowUpRight className="h-3 w-3" />
                       </Link>
                       {inv.hosted_url && (
@@ -463,80 +436,46 @@ export default function SupplierInvoicesPage() {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                         >
-                          Payment Link
+                          Stripe Invoice Link
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
                   </div>
 
-                  {/* Supplier Fixed Rate Control (editable until funded) */}
-                  {(inv.status === "open" || inv.status === "approved") && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-700">
-                        <strong>Rate Fixed by You:</strong>{" "}
-                        <span className="font-mono font-bold text-indigo-700">
-                          {(invFixedRate * 100).toFixed(3)}%/day
-                        </span>{" "}
-                        ({impliedAnnualRatePct(invFixedRate)}% annual) — lenders
-                        must honor this rate
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min="0.005"
-                          max="0.500"
-                          step="0.001"
-                          value={draftRatePct}
-                          onChange={(e) =>
-                            setRateDraftByInvoice((prev) => ({
-                              ...prev,
-                              [inv.id]: e.target.value,
-                            }))
-                          }
-                          className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-slate-900"
-                        />
-                        <span className="text-slate-500">%/d</span>
-                        <button
-                          type="button"
-                          disabled={Boolean(busy)}
-                          onClick={() => {
-                            const dec = Number(draftRatePct) / 100;
-                            if (!Number.isNaN(dec) && dec > 0) {
-                              void fixInvoiceRate(inv.id, dec);
-                            }
-                          }}
-                          className="rounded-md border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
-                        >
-                          Fix Rate
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step 2 Prompt */}
+                  {/* Step 1: Waiting for Goods Received */}
                   {inv.status === "open" && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-amber-900">
-                        Next: Send to <strong>{buyer?.company.name}</strong> for
-                        one-click approval so lenders can quote low rates.
+                        Waiting for <strong>{buyer?.company.name}</strong> to
+                        confirm goods/services were received so lenders can
+                        price this receivable.
                       </span>
                       <Link
                         href={`/buyer/${inv.id}`}
                         className="rounded-md bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
                       >
-                        Go to Buyer Approval →
+                        Confirm as Buyer →
                       </Link>
                     </div>
                   )}
 
-                  {/* Step 3-4: Choose Offer & Rate Lock */}
+                  {/* Step 2: Lender-Calculated Receivable Offers */}
                   {inv.status === "approved" && bids.length > 0 && (
                     <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-indigo-950">
-                          {bids.length} Lender Offers Ready — Pick One &amp;
-                          Choose Rate Lock
+                        <div>
+                          <div className="text-xs font-bold text-indigo-950">
+                            Goods Received Confirmed — {bids.length} Lender
+                            Prices Ready
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            Priced by lenders from{" "}
+                            <strong>{buyer?.company.name}</strong> (Score{" "}
+                            {buyer?.rating}) · {inv.terms_days} days to due date
+                            · 8% USD/PLN volatility. Locked until Day{" "}
+                            {inv.due_day}.
+                          </div>
                         </div>
                         <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
                           <input
@@ -551,23 +490,9 @@ export default function SupplierInvoicesPage() {
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                           />
                           <Lock className="h-3.5 w-3.5 text-emerald-600" />
-                          Lock exchange rate @ {state.currentSpotRate.toFixed(2)}{" "}
-                          PLN/USD
+                          Lock rate @ {state.currentSpotRate.toFixed(2)} PLN/USD (
+                          {(FX_COVER_DAILY_PREMIUM * 100).toFixed(4)}%/d)
                         </label>
-                      </div>
-
-                      <div className="rounded-lg bg-white border border-indigo-100 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-slate-700">
-                          Best offer sends{" "}
-                          <strong className="font-mono text-slate-950">
-                            ${estAdvanceUsd.toLocaleString()} (PLN{" "}
-                            {estLandsPln.toLocaleString()})
-                          </strong>{" "}
-                          today
-                        </span>
-                        <span className="font-mono font-bold text-indigo-700">
-                          Daily cost: ${estDailyUsd.toFixed(2)}/day until paid
-                        </span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -575,37 +500,86 @@ export default function SupplierInvoicesPage() {
                           const fin = state.financiers.find(
                             (f) => f.id === b.financier_id
                           );
+                          const breakdown = computeReceivablePricingBreakdown({
+                            rating: buyer?.rating ?? "A",
+                            termsDays: inv.terms_days,
+                            lenderIndex: idx,
+                          });
+                          const net = computeReceivableNetSummary({
+                            invoiceAmount: inv.amount,
+                            termsDays: inv.terms_days,
+                            dailyRate: b.daily_rate,
+                            advancePct: b.advance_pct,
+                            includeFxCover: fxEnabled,
+                          });
+                          const landsPln = round2(
+                            net.cashTodayUsd * state.currentSpotRate
+                          );
+
                           return (
                             <div
                               key={b.id}
-                              className={`rounded-lg border p-3 bg-white flex flex-col justify-between gap-2 ${
+                              className={`rounded-lg border p-3.5 bg-white flex flex-col justify-between gap-2.5 ${
                                 idx === 0
                                   ? "border-indigo-500 ring-1 ring-indigo-500"
                                   : "border-slate-200"
                               }`}
                             >
-                              <div>
+                              <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
                                   <span className="text-xs font-bold text-slate-900">
                                     {fin?.name ?? b.financier_id}
                                   </span>
                                   {idx === 0 && (
                                     <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                                      HIGHEST CASH
+                                      BEST PRICE
                                     </span>
                                   )}
                                 </div>
-                                <div className="mt-1.5 font-mono text-sm font-bold text-indigo-700">
-                                  {Math.round(b.advance_pct * 100)}% cash now ($
-                                  {round2(
-                                    inv.amount * b.advance_pct
-                                  ).toLocaleString()}
-                                  )
+
+                                <div>
+                                  <div className="font-mono text-sm font-bold text-indigo-700">
+                                    ${net.cashTodayUsd.toLocaleString()} today (
+                                    {Math.round(b.advance_pct * 100)}%)
+                                  </div>
+                                  <div className="text-[11px] text-slate-600">
+                                    ≈ PLN {landsPln.toLocaleString()} · Net
+                                    value{" "}
+                                    <strong className="text-slate-900">
+                                      ${net.estNetProceedsUsd.toLocaleString()} (
+                                      {net.centsOnDollar.toFixed(1)}¢/$)
+                                    </strong>
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-slate-500">
-                                  Matches your fixed rate:{" "}
-                                  {(b.daily_rate * 100).toFixed(3)}%/day (
-                                  {impliedAnnualRatePct(b.daily_rate)}% annual)
+
+                                <div className="rounded bg-slate-50 p-2 text-[10px] text-slate-600 space-y-0.5">
+                                  <div className="flex justify-between">
+                                    <span>Buyer risk (Score {buyer?.rating})</span>
+                                    <span className="font-mono">
+                                      {(breakdown.creditRate * 100).toFixed(3)}%/d
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span>Term ({inv.terms_days}d) + FX vol</span>
+                                    <span className="font-mono">
+                                      {(
+                                        (breakdown.durationRate +
+                                          breakdown.fxVolRate +
+                                          breakdown.lenderSpread) *
+                                        100
+                                      ).toFixed(3)}
+                                      %/d
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between font-bold text-slate-800 pt-0.5 border-t border-slate-200">
+                                    <span>
+                                      Total ({impliedAnnualRatePct(b.daily_rate)}%
+                                      APR)
+                                    </span>
+                                    <span className="font-mono">
+                                      ${net.dailyCostUsd.toFixed(2)}/day
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
@@ -621,7 +595,7 @@ export default function SupplierInvoicesPage() {
                                 }
                                 className="w-full rounded-md bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
                               >
-                                Accept &amp; Get Cash
+                                Sell Receivable &amp; Get Cash
                               </button>
                             </div>
                           );
@@ -630,7 +604,7 @@ export default function SupplierInvoicesPage() {
                     </div>
                   )}
 
-                  {/* Active Early Cash Summary */}
+                  {/* Step 3: Active Receivable / Metered Servicing */}
                   {financing && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -641,7 +615,7 @@ export default function SupplierInvoicesPage() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Days Active</div>
+                          <div className="text-slate-500">Days Metered</div>
                           <div className="font-mono font-bold text-slate-900">
                             {Math.max(
                               0,
@@ -652,7 +626,7 @@ export default function SupplierInvoicesPage() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Fees Accrued</div>
+                          <div className="text-slate-500">Metered Fees</div>
                           <div className="font-mono font-bold text-indigo-700">
                             $
                             {(
@@ -662,38 +636,43 @@ export default function SupplierInvoicesPage() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Rate Protection</div>
+                          <div className="text-slate-500">Rate Lock</div>
                           <div className="font-mono font-bold text-emerald-700">
                             {cover
-                              ? `Locked @ ${cover.locked_rate.toFixed(2)} ($${cover.accrued_premium_usd.toFixed(2)})`
+                              ? `${cover.locked_rate.toFixed(2)} PLN ($${cover.accrued_premium_usd.toFixed(2)})`
                               : "Off"}
                           </div>
                         </div>
                       </div>
 
                       {inv.status === "financed" && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
-                          <span className="text-slate-600 flex items-center gap-1.5">
-                            <TrendingUp className="h-3.5 w-3.5 text-indigo-600" />
-                            Use <strong>+1 day / +10 days</strong> above to
-                            simulate time, then pay the invoice as the buyer.
-                          </span>
-                          <button
-                            type="button"
-                            disabled={Boolean(busy)}
-                            onClick={() =>
-                              void syncInvoice(
-                                inv.id,
-                                !state.stripe.configured
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+                        <div
+                          className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs ${
+                            isOverdue
+                              ? "border-rose-200 text-rose-800"
+                              : "border-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {isOverdue ? (
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                              Buyer missed Day {inv.due_day} ({state.clock.current_day - inv.due_day}d overdue). Lender repricing &amp; buyer late penalty ($
+                              {financing.late_penalty_accrued.toFixed(2)}) active.
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="h-3.5 w-3.5 text-indigo-600" />
+                              Rate locked at {(financing.daily_rate * 100).toFixed(3)}
+                              %/day until Day {inv.due_day}. Meters stop
+                              automatically when buyer pays on Stripe.
+                            </span>
+                          )}
+                          <Link
+                            href={`/buyer/${inv.id}`}
+                            className="font-semibold text-indigo-700 underline"
                           >
-                            <Coins className="h-3.5 w-3.5" />
-                            {state.stripe.configured
-                              ? "Check Buyer Payment"
-                              : "Simulate Buyer Payment"}
-                          </button>
+                            Switch to Buyer Portal to Pay →
+                          </Link>
                         </div>
                       )}
 
@@ -701,8 +680,8 @@ export default function SupplierInvoicesPage() {
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs text-emerald-800">
                           <span className="inline-flex items-center gap-1.5 font-semibold">
                             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            Settled on Day {financing.end_day}. Daily fees
-                            stopped automatically.
+                            Paid on Day {financing.end_day}. Stripe meters
+                            stopped &amp; holdback settled automatically.
                           </span>
                           <Link
                             href="/ledger"
@@ -731,19 +710,17 @@ export default function SupplierInvoicesPage() {
         <MeterBurnChart meterLogs={state.meterLogs} />
       </div>
 
-      {/* Buyer Payment Track Record (Visible to Supplier to Vet Buyers & Pricing) */}
+      {/* Buyer Payment Track Record (Visible to Supplier to Vet Buyers) */}
       <section id="buyer-track-record" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <History className="h-4 w-4 text-indigo-600" />
-              Buyer Payment Track Record
-            </h2>
-            <p className="text-xs text-slate-500">
-              See how reliably each buyer pays past invoices. Higher buyer
-              trust scores unlock lower daily rates for you once approved.
-            </p>
-          </div>
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <History className="h-4 w-4 text-indigo-600" />
+            Buyer Payment Track Record
+          </h2>
+          <p className="text-xs text-slate-500">
+            Lenders use this verified payment history—alongside invoice term and
+            FX volatility—to price your receivable.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

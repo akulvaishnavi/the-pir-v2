@@ -3,6 +3,7 @@ import {
   BID_FEE_USD,
   EXCHANGE_FUNDING_FEE_PCT,
   FX_COVER_DAILY_PREMIUM,
+  LATE_PENALTY_DAILY_RATE,
   PLATFORM_SPREAD_DAILY,
   buildSettlementPlan,
   computeBuyerMetrics,
@@ -10,7 +11,6 @@ import {
   generateSimulatedBids,
   round2,
   round4,
-  suggestedDailyRateForRating,
 } from "./domain";
 import { ensureSeeded, seedDatabase } from "./seed";
 import {
@@ -77,7 +77,7 @@ export async function getAppState(): Promise<AppState> {
     `SELECT * FROM invoices ORDER BY created_at DESC`
   );
   const bids = await dbAll<Bid>(
-    `SELECT * FROM bids ORDER BY advance_pct DESC, daily_rate ASC`
+    `SELECT * FROM bids ORDER BY daily_rate ASC, advance_pct DESC`
   );
   const financings = await dbAll<Financing>(
     `SELECT * FROM financings ORDER BY start_day DESC`
@@ -147,7 +147,6 @@ export async function createTradeInvoice(params: {
   amount: number;
   termsDays?: number;
   description?: string;
-  fixedDailyRate?: number;
 }): Promise<{ invoice: Invoice; stripeCreated: boolean; warning?: string }> {
   await ensureSeeded();
 
@@ -217,20 +216,10 @@ export async function createTradeInvoice(params: {
       "Stripe secret key missing: created invoice in local DB without Stripe hosted invoice URL.";
   }
 
-  const history = await dbAll<BuyerHistoryRecord>(
-    `SELECT * FROM buyer_history WHERE buyer_id = $1`,
-    [buyer!.id]
-  );
-  const buyerRating = computeBuyerMetrics(history).rating;
-  const fixedDailyRate =
-    params.fixedDailyRate && params.fixedDailyRate > 0
-      ? Number(params.fixedDailyRate.toFixed(6))
-      : suggestedDailyRateForRating(buyerRating);
-
   const now = new Date().toISOString();
   await dbRun(
     `INSERT INTO invoices (id, invoice_number, supplier_id, buyer_id, stripe_invoice_id, hosted_url, amount, currency, terms_days, issue_day, due_day, fixed_daily_rate, status, approved_at, paid_at, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'USD', $8, $9, $10, $11, 'open', NULL, NULL, $12)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'USD', $8, $9, $10, NULL, 'open', NULL, NULL, $11)`,
     [
       id,
       invoiceNumber,
@@ -242,7 +231,6 @@ export async function createTradeInvoice(params: {
       termsDays,
       clock.current_day,
       clock.current_day + termsDays,
-      fixedDailyRate,
       now,
     ]
   );
@@ -290,7 +278,7 @@ export async function approveInvoiceAndGenerateBids(
     invoiceId,
     metrics.rating,
     financiers,
-    invoice.fixed_daily_rate
+    invoice.terms_days
   );
 
   await dbRun(`DELETE FROM bids WHERE invoice_id = $1`, [invoiceId]);
@@ -313,51 +301,58 @@ export async function approveInvoiceAndGenerateBids(
     [invoiceId]
   );
   const bids = await dbAll<Bid>(
-    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY advance_pct DESC, daily_rate ASC`,
+    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY daily_rate ASC, advance_pct DESC`,
     [invoiceId]
   );
 
   return { invoice: updatedInvoice!, bids };
 }
 
-export async function fixInvoiceRate(
+export async function repriceOverdueFinancing(
   invoiceId: string,
-  dailyRate: number
-): Promise<{ invoice: Invoice; bids: Bid[] }> {
+  newDailyRate: number
+): Promise<{ financing: Financing }> {
   await ensureSeeded();
 
-  if (Number.isNaN(dailyRate) || dailyRate <= 0 || dailyRate > 0.01) {
-    throw new Error("Daily rate must be between 0.001% and 1.000% per day.");
+  if (Number.isNaN(newDailyRate) || newDailyRate <= 0 || newDailyRate > 0.01) {
+    throw new Error("Overdue rate must be between 0.001% and 1.000% per day.");
   }
+
+  const clock = (await dbGet<SimClock>(
+    `SELECT current_day, credit_balance_usd FROM sim_clock WHERE id = 1`
+  )) ?? { current_day: 0, credit_balance_usd: 500 };
 
   const invoice = await dbGet<Invoice>(
     `SELECT * FROM invoices WHERE id = $1`,
     [invoiceId]
   );
   if (!invoice) throw new Error("Invoice not found.");
-  if (invoice.status === "financed" || invoice.status === "paid") {
-    throw new Error(`Cannot change rate after invoice is ${invoice.status}.`);
+
+  if (clock.current_day <= invoice.due_day) {
+    throw new Error(
+      `Repricing is locked until after the payment due date (Day ${invoice.due_day}). Current day is Day ${clock.current_day}.`
+    );
   }
 
-  const normalized = Number(dailyRate.toFixed(6));
-  await dbRun(
-    `UPDATE invoices SET fixed_daily_rate = $1 WHERE id = $2`,
-    [normalized, invoiceId]
+  const financing = await dbGet<Financing>(
+    `SELECT * FROM financings WHERE invoice_id = $1 AND status = 'active'`,
+    [invoiceId]
   );
+  if (!financing) {
+    throw new Error("No active financing found for this overdue invoice.");
+  }
+
+  const normalized = Number(newDailyRate.toFixed(6));
   await dbRun(
-    `UPDATE bids SET daily_rate = $1 WHERE invoice_id = $2 AND status = 'pending'`,
-    [normalized, invoiceId]
+    `UPDATE financings SET overdue_rate = $1, repriced_at_day = $2 WHERE id = $3`,
+    [normalized, clock.current_day, financing.id]
   );
 
-  const updated = await dbGet<Invoice>(
-    `SELECT * FROM invoices WHERE id = $1`,
-    [invoiceId]
+  const updated = await dbGet<Financing>(
+    `SELECT * FROM financings WHERE id = $1`,
+    [financing.id]
   );
-  const bids = await dbAll<Bid>(
-    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY advance_pct DESC, daily_rate ASC`,
-    [invoiceId]
-  );
-  return { invoice: updated!, bids };
+  return { financing: updated! };
 }
 
 export async function acceptBidAndActivate(params: {
@@ -572,6 +567,8 @@ export async function advanceSimulationDays(days: number): Promise<{
   const activeCovers = await dbAll<FxCover>(
     `SELECT * FROM fx_covers WHERE status = 'active'`
   );
+  const allInvoices = await dbAll<Invoice>(`SELECT * FROM invoices`);
+  const invoiceMap = new Map(allInvoices.map((inv) => [inv.id, inv]));
 
   let eventsEmitted = 0;
   let stripeEventsSent = 0;
@@ -579,8 +576,19 @@ export async function advanceSimulationDays(days: number): Promise<{
 
   for (let d = previousDay + 1; d <= newDay; d++) {
     for (const fin of activeFinancings) {
-      const { financierInterestPerDay, platformSpreadPerDay, totalPerDay } =
-        computeDailyFinancingCost(fin);
+      const inv = invoiceMap.get(fin.invoice_id);
+      const dueDay = inv?.due_day ?? 60;
+      const invAmount = inv?.amount ?? fin.principal;
+
+      const {
+        financierInterestPerDay,
+        platformSpreadPerDay,
+        totalPerDay,
+        isOverdue,
+      } = computeDailyFinancingCost(fin, d, dueDay);
+      const dailyLatePenalty = isOverdue
+        ? round2(invAmount * LATE_PENALTY_DAILY_RATE)
+        : 0;
       const estCost = round2(totalPerDay);
       totalDailyCostBurn += totalPerDay;
 
@@ -626,9 +634,10 @@ export async function advanceSimulationDays(days: number): Promise<{
         `UPDATE financings
          SET last_billed_day = $1,
              accrued_interest = accrued_interest + $2,
-             accrued_platform_fee = accrued_platform_fee + $3
-         WHERE id = $4`,
-        [d, financierInterestPerDay, platformSpreadPerDay, fin.id]
+             accrued_platform_fee = accrued_platform_fee + $3,
+             late_penalty_accrued = late_penalty_accrued + $4
+         WHERE id = $5`,
+        [d, financierInterestPerDay, platformSpreadPerDay, dailyLatePenalty, fin.id]
       );
     }
 
@@ -757,6 +766,7 @@ export async function settleInvoicePaid(params: {
   const plan = buildSettlementPlan({
     invoiceId: invoice.id,
     invoiceAmount: invoice.amount,
+    dueDay: invoice.due_day,
     supplierName: supplier?.name ?? "Supplier",
     buyerName: buyer?.name ?? "Buyer",
     financierName: financier?.name ?? null,

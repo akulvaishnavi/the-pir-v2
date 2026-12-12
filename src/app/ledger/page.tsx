@@ -25,8 +25,9 @@ export default function LedgerPage() {
           Statements &amp; Payment Breakdown
         </h1>
         <p className="mt-1 text-xs text-slate-500">
-          Clear accounting for every dollar: early cash received, daily fees,
-          rate-lock savings, lender repayment, and your final payout.
+          Reconciled cash flow for every invoice: Day-1 advance, daily metered
+          fees, rate-lock savings, lender repayment, any overdue penalty, and
+          final payout.
         </p>
       </div>
 
@@ -40,6 +41,10 @@ export default function LedgerPage() {
               const buyerName = state.buyers.find(
                 (b) => b.company.id === inv.buyer_id
               )?.company.name;
+              const buyerPaid = rows
+                .filter((r) => r.type === "repayment" && r.party === buyerName)
+                .reduce((s, r) => s + r.amount, 0);
+              const grossCollected = buyerPaid > 0 ? buyerPaid : inv.amount;
               const finRepaid = rows
                 .filter(
                   (r) => r.type === "repayment" && r.party !== buyerName
@@ -61,7 +66,7 @@ export default function LedgerPage() {
               const sumOutflows = round2(
                 finRepaid + platformFee + coverPrem + supplierPayout
               );
-              const balanced = Math.abs(sumOutflows - inv.amount) < 0.02;
+              const balanced = Math.abs(sumOutflows - grossCollected) < 0.02;
 
               return (
                 <div
@@ -80,8 +85,13 @@ export default function LedgerPage() {
 
                   <dl className="space-y-1.5 text-xs">
                     <div className="flex justify-between font-semibold text-slate-900 pb-1.5 border-b border-slate-100">
-                      <dt>Paid by {buyerName ?? "Buyer"}</dt>
-                      <dd className="font-mono">${inv.amount.toFixed(2)}</dd>
+                      <dt>
+                        Paid by {buyerName ?? "Buyer"}
+                        {grossCollected > inv.amount
+                          ? ` (incl. $${(grossCollected - inv.amount).toFixed(2)} late penalty)`
+                          : ""}
+                      </dt>
+                      <dd className="font-mono">${grossCollected.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
                       <dt>→ Lender Repayment (Advance + Interest)</dt>
@@ -121,7 +131,7 @@ export default function LedgerPage() {
         </h2>
         {state.ledger.length === 0 ? (
           <p className="text-xs text-slate-500 py-6 text-center">
-            No transactions yet. Accept an offer on an approved invoice to see
+            No transactions yet. Sell a receivable on an approved invoice to see
             cash movements.
           </p>
         ) : (
@@ -175,7 +185,7 @@ export default function LedgerPage() {
         )}
       </div>
 
-      {/* Collapsible Technical Audit (for Judges / Developers) */}
+      {/* Collapsible Technical Audit (Stripe Usage Meters & IDs) */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <button
           type="button"
@@ -184,7 +194,7 @@ export default function LedgerPage() {
         >
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
             <Activity className="h-4 w-4 text-indigo-600" />
-            Technical Audit: Stripe Objects &amp; Daily Billing Events (
+            Technical Audit: Stripe Billing Meters &amp; Daily Usage Events (
             {state.meterLogs.length})
           </div>
           {showTechAudit ? (

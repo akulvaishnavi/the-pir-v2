@@ -95,6 +95,9 @@ export interface Financing {
   last_billed_day: number;
   accrued_interest: number;
   accrued_platform_fee: number;
+  overdue_rate: number | null;
+  repriced_at_day: number | null;
+  late_penalty_accrued: number;
   status: FinancingStatus;
 }
 

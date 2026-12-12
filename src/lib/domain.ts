@@ -12,6 +12,8 @@ export const EXCHANGE_FUNDING_FEE_PCT = 0.001; // 0.1% of funded principal
 export const BID_FEE_USD = 1; // $1 per bid
 export const FX_ANNUAL_VOL = 0.08; // 8% annual volatility for USD/PLN
 export const FX_COVER_DAILY_PREMIUM = (FX_ANNUAL_VOL * 0.1) / 365; // ~0.002192% / day
+export const LATE_PENALTY_DAILY_RATE = 0.0005; // 0.05% / day on unpaid invoice after due_day
+export const OVERDUE_LENDER_STEPUP = 0.0002; // +0.02% / day automatic overdue step-up
 export const INITIAL_CREDIT_GRANT_USD = 500;
 
 export function round2(n: number): number {
@@ -43,26 +45,57 @@ export function computeBuyerMetrics(history: BuyerHistoryRecord[]): {
   };
 }
 
-export function baseDailyRateForRating(rating: BuyerRating): number {
-  switch (rating) {
-    case "A":
-      return 0.00025; // 0.025% / day (~9.13% APR)
-    case "B":
-      return 0.00035; // 0.035% / day (~12.78% APR)
-    case "C":
-      return 0.0005; // 0.050% / day (~18.25% APR)
-  }
+export interface ReceivablePricingBreakdown {
+  creditRate: number;
+  durationRate: number;
+  fxVolRate: number;
+  lenderSpread: number;
+  totalDailyRate: number;
+  advancePct: number;
 }
 
-export function suggestedDailyRateForRating(rating: BuyerRating): number {
-  switch (rating) {
-    case "A":
-      return 0.00028; // 0.028% / day (~10.22% APR)
-    case "B":
-      return 0.00038; // 0.038% / day (~13.87% APR)
-    case "C":
-      return 0.00052; // 0.052% / day (~18.98% APR)
-  }
+/**
+ * Lenders price the receivable transparently from underwriting risk inputs:
+ * - Buyer credit history (Score A/B/C)
+ * - Days outstanding / maturity term (30/60/90d)
+ * - FX volatility buffer (8% USD/PLN annual vol)
+ */
+export function computeReceivablePricingBreakdown(params: {
+  rating: BuyerRating;
+  termsDays: number;
+  lenderIndex: number;
+}): ReceivablePricingBreakdown {
+  const creditRate =
+    params.rating === "A"
+      ? 0.0002
+      : params.rating === "B"
+        ? 0.00032
+        : 0.00048;
+
+  const durationRate =
+    params.termsDays <= 30
+      ? 0.00002
+      : params.termsDays <= 60
+        ? 0.00005
+        : 0.00009;
+
+  const fxVolRate = 0.00003; // currency risk buffer for 8% annual FX vol
+  const lenderSpreads = [0, 0.00003, 0.00007];
+  const advancePcts = [0.92, 0.9, 0.88];
+
+  const lenderSpread = lenderSpreads[params.lenderIndex] ?? 0.00004;
+  const totalDailyRate = Number(
+    (creditRate + durationRate + fxVolRate + lenderSpread).toFixed(6)
+  );
+
+  return {
+    creditRate,
+    durationRate,
+    fxVolRate,
+    lenderSpread,
+    totalDailyRate,
+    advancePct: advancePcts[params.lenderIndex] ?? 0.9,
+  };
 }
 
 export interface GeneratedBidInput {
@@ -74,47 +107,107 @@ export interface GeneratedBidInput {
 }
 
 /**
- * Generates 3 lender funding offers matching the Supplier's fixed buyer rate.
- * Lenders do NOT override the rate; they compete on Day-1 advance % (92%, 90%, 85%).
+ * Generates 3 ranked lender offers priced from buyer rating, days outstanding, and FX vol.
  */
 export function generateSimulatedBids(
   invoiceId: string,
   rating: BuyerRating,
   financiers: Company[],
-  fixedDailyRate?: number | null
+  termsDays = 60
 ): GeneratedBidInput[] {
-  const rate =
-    fixedDailyRate && fixedDailyRate > 0
-      ? Number(fixedDailyRate.toFixed(6))
-      : suggestedDailyRateForRating(rating);
-  const advancePcts = [0.92, 0.9, 0.85];
+  const raw = financiers.slice(0, 3).map((financier, idx) => {
+    const pricing = computeReceivablePricingBreakdown({
+      rating,
+      termsDays,
+      lenderIndex: idx,
+    });
+    return {
+      id: `bid_${invoiceId}_${financier.id}_${Date.now()}_${idx}`,
+      invoice_id: invoiceId,
+      financier_id: financier.id,
+      daily_rate: pricing.totalDailyRate,
+      advance_pct: pricing.advancePct,
+    };
+  });
 
-  const raw = financiers.slice(0, 3).map((financier, idx) => ({
-    id: `bid_${invoiceId}_${financier.id}_${Date.now()}_${idx}`,
-    invoice_id: invoiceId,
-    financier_id: financier.id,
-    daily_rate: rate,
-    advance_pct: advancePcts[idx] ?? 0.9,
-  }));
+  return raw.sort((a, b) => a.daily_rate - b.daily_rate);
+}
 
-  return raw.sort((a, b) => b.advance_pct - a.advance_pct);
+export function computeReceivableNetSummary(params: {
+  invoiceAmount: number;
+  termsDays: number;
+  dailyRate: number;
+  advancePct: number;
+  includeFxCover: boolean;
+}): {
+  cashTodayUsd: number;
+  holdbackUsd: number;
+  dailyCostUsd: number;
+  estTermFeesUsd: number;
+  estNetProceedsUsd: number;
+  centsOnDollar: number;
+} {
+  const cashTodayUsd = round2(params.invoiceAmount * params.advancePct);
+  const holdbackUsd = round2(params.invoiceAmount - cashTodayUsd);
+  const financingDaily = cashTodayUsd * (params.dailyRate + PLATFORM_SPREAD_DAILY);
+  const fxDaily = params.includeFxCover
+    ? params.invoiceAmount * FX_COVER_DAILY_PREMIUM
+    : 0;
+  const dailyCostUsd = round2(financingDaily + fxDaily);
+  const estTermFeesUsd = round2(dailyCostUsd * params.termsDays);
+  const estNetProceedsUsd = round2(params.invoiceAmount - estTermFeesUsd);
+  const centsOnDollar = round2((estNetProceedsUsd / params.invoiceAmount) * 100);
+  return {
+    cashTodayUsd,
+    holdbackUsd,
+    dailyCostUsd,
+    estTermFeesUsd,
+    estNetProceedsUsd,
+    centsOnDollar,
+  };
 }
 
 export function impliedAnnualRatePct(dailyRate: number): number {
   return round2(dailyRate * 365 * 100);
 }
 
-export function computeDailyFinancingCost(financing: Financing): {
+export function effectiveFinancingRateForDay(
+  financing: Financing,
+  day: number,
+  dueDay: number
+): number {
+  if (day <= dueDay) {
+    return financing.daily_rate;
+  }
+  return financing.overdue_rate ?? Number((financing.daily_rate + OVERDUE_LENDER_STEPUP).toFixed(6));
+}
+
+export function computeDailyFinancingCost(
+  financing: Financing,
+  day?: number,
+  dueDay?: number
+): {
+  activeDailyRate: number;
   financierInterestPerDay: number;
   platformSpreadPerDay: number;
   totalPerDay: number;
+  isOverdue: boolean;
 } {
-  const financierInterestPerDay = financing.principal * financing.daily_rate;
+  const isOverdue =
+    typeof day === "number" && typeof dueDay === "number" && day > dueDay;
+  const activeDailyRate =
+    typeof day === "number" && typeof dueDay === "number"
+      ? effectiveFinancingRateForDay(financing, day, dueDay)
+      : financing.daily_rate;
+
+  const financierInterestPerDay = financing.principal * activeDailyRate;
   const platformSpreadPerDay = financing.principal * financing.platform_spread;
   return {
+    activeDailyRate,
     financierInterestPerDay,
     platformSpreadPerDay,
     totalPerDay: financierInterestPerDay + platformSpreadPerDay,
+    isOverdue,
   };
 }
 
@@ -128,7 +221,6 @@ export function computeFxMarkToMarket(
 } {
   const lockedPln = round2(cover.notional * cover.locked_rate);
   const unhedgedPln = round2(cover.notional * spotRate);
-  // Positive means locked_rate > spotRate (PLN strengthened, so without cover USD converts to fewer PLN)
   const savedPln = round2(cover.notional * (cover.locked_rate - spotRate));
   return { lockedPln, unhedgedPln, savedPln };
 }
@@ -138,6 +230,7 @@ export interface SettlementPlan {
   financierInterestUsd: number;
   platformFeeUsd: number;
   coverPremiumUsd: number;
+  latePenaltyUsd: number;
   financierRepaymentUsd: number;
   supplierRemainderUsd: number;
   fxResultPln: number;
@@ -147,11 +240,12 @@ export interface SettlementPlan {
 
 /**
  * Computes exact balanced settlement numbers when an invoice is paid.
- * Ensures: financierRepaymentUsd + platformFeeUsd + coverPremiumUsd + supplierRemainderUsd === invoiceAmount
+ * Ensures: financierRepaymentUsd + platformFeeUsd + coverPremiumUsd + supplierRemainderUsd === invoiceAmount + latePenaltyUsd
  */
 export function buildSettlementPlan(params: {
   invoiceId: string;
   invoiceAmount: number;
+  dueDay: number;
   supplierName: string;
   buyerName: string;
   financierName: string | null;
@@ -164,6 +258,7 @@ export function buildSettlementPlan(params: {
   const {
     invoiceId,
     invoiceAmount,
+    dueDay,
     supplierName,
     buyerName,
     financierName,
@@ -175,29 +270,40 @@ export function buildSettlementPlan(params: {
   } = params;
 
   const entries: Omit<LedgerEntry, "id" | "created_at">[] = [];
+  const lateDays = Math.max(0, currentDay - dueDay);
+  const latePenaltyUsd = financing
+    ? round2(financing.late_penalty_accrued)
+    : round2(invoiceAmount * LATE_PENALTY_DAILY_RATE * lateDays);
 
-  // Record buyer's gross payment first for complete visibility
+  const buyerGrossPaid = round2(invoiceAmount + latePenaltyUsd);
+
   entries.push({
     invoice_id: invoiceId,
     sim_day: currentDay,
     party: buyerName,
     type: "repayment",
-    amount: round2(invoiceAmount),
+    amount: buyerGrossPaid,
     currency: "USD",
-    note: "Buyer settled Stripe invoice",
+    note:
+      latePenaltyUsd > 0
+        ? `Buyer settled invoice ($${invoiceAmount.toLocaleString()} + $${latePenaltyUsd.toFixed(2)} late penalty)`
+        : "Buyer settled Stripe invoice on time",
     stripe_ref: stripeRef,
   });
 
   if (!financing) {
-    // Unfinanced invoice paid directly to supplier
     const fxResultPln = fxCover
       ? round2(fxCover.notional * (fxCover.locked_rate - spotRate))
       : 0;
     const coverDays = fxCover ? Math.max(1, currentDay - fxCover.start_day) : 0;
     const coverPremiumUsd = fxCover
-      ? round2(fxCover.notional * fxCover.daily_premium * coverDays)
+      ? round2(
+          currentDay > fxCover.start_day && fxCover.accrued_premium_usd > 0
+            ? fxCover.accrued_premium_usd
+            : fxCover.notional * fxCover.daily_premium * coverDays
+        )
       : 0;
-    const supplierRemainderUsd = round2(invoiceAmount - coverPremiumUsd);
+    const supplierRemainderUsd = round2(buyerGrossPaid - coverPremiumUsd);
 
     if (fxCover && coverPremiumUsd > 0) {
       entries.push({
@@ -207,7 +313,7 @@ export function buildSettlementPlan(params: {
         type: "cover_premium",
         amount: coverPremiumUsd,
         currency: "USD",
-        note: `FX cover premium (${coverDays}d @ ${(fxCover.daily_premium * 100).toFixed(4)}%/d)`,
+        note: `Rate lock protection fee (${coverDays}d)`,
         stripe_ref: null,
       });
     }
@@ -231,7 +337,7 @@ export function buildSettlementPlan(params: {
         type: "fx_result",
         amount: fxResultPln,
         currency: "PLN",
-        note: `FX lock ${fxCover.locked_rate.toFixed(4)} vs spot ${spotRate.toFixed(4)}`,
+        note: `Rate lock ${fxCover.locked_rate.toFixed(4)} vs spot ${spotRate.toFixed(4)}`,
         stripe_ref: null,
       });
     }
@@ -241,6 +347,7 @@ export function buildSettlementPlan(params: {
       financierInterestUsd: 0,
       platformFeeUsd: 0,
       coverPremiumUsd,
+      latePenaltyUsd,
       financierRepaymentUsd: 0,
       supplierRemainderUsd,
       fxResultPln,
@@ -250,16 +357,31 @@ export function buildSettlementPlan(params: {
   }
 
   const daysElapsed = Math.max(1, currentDay - financing.start_day);
-  const financierInterestUsd = round2(financing.principal * financing.daily_rate * daysElapsed);
-  const platformFeeUsd = round2(financing.principal * financing.platform_spread * daysElapsed);
+  const financierInterestUsd = round2(
+    currentDay > financing.start_day && financing.accrued_interest > 0
+      ? financing.accrued_interest
+      : financing.principal * financing.daily_rate * daysElapsed
+  );
+  const platformFeeUsd = round2(
+    currentDay > financing.start_day && financing.accrued_platform_fee > 0
+      ? financing.accrued_platform_fee
+      : financing.principal * financing.platform_spread * daysElapsed
+  );
+
   const coverDays = fxCover ? Math.max(1, currentDay - fxCover.start_day) : 0;
   const coverPremiumUsd = fxCover
-    ? round2(fxCover.notional * fxCover.daily_premium * coverDays)
+    ? round2(
+        currentDay > fxCover.start_day && fxCover.accrued_premium_usd > 0
+          ? fxCover.accrued_premium_usd
+          : fxCover.notional * fxCover.daily_premium * coverDays
+      )
     : 0;
 
-  const financierRepaymentUsd = round2(financing.principal + financierInterestUsd);
+  const financierRepaymentUsd = round2(
+    financing.principal + financierInterestUsd
+  );
   const supplierRemainderUsd = round2(
-    invoiceAmount - financierRepaymentUsd - platformFeeUsd - coverPremiumUsd
+    buyerGrossPaid - financierRepaymentUsd - platformFeeUsd - coverPremiumUsd
   );
   const fxResultPln = fxCover
     ? round2(fxCover.notional * (fxCover.locked_rate - spotRate))
@@ -268,18 +390,21 @@ export function buildSettlementPlan(params: {
   entries.push({
     invoice_id: invoiceId,
     sim_day: currentDay,
-    party: financierName ?? "Financier",
+    party: financierName ?? "Lender",
     type: "interest",
     amount: financierInterestUsd,
     currency: "USD",
-    note: `Financing interest (${daysElapsed}d @ ${(financing.daily_rate * 100).toFixed(3)}%/d)`,
+    note:
+      lateDays > 0
+        ? `Financing interest (${daysElapsed}d incl. ${lateDays}d overdue repricing)`
+        : `Financing interest (${daysElapsed}d @ ${(financing.daily_rate * 100).toFixed(3)}%/d)`,
     stripe_ref: null,
   });
 
   entries.push({
     invoice_id: invoiceId,
     sim_day: currentDay,
-    party: financierName ?? "Financier",
+    party: financierName ?? "Lender",
     type: "repayment",
     amount: financierRepaymentUsd,
     currency: "USD",
@@ -294,7 +419,7 @@ export function buildSettlementPlan(params: {
     type: "platform_fee",
     amount: platformFeeUsd,
     currency: "USD",
-    note: `Platform usage spread (${daysElapsed}d @ ${(financing.platform_spread * 100).toFixed(3)}%/d)`,
+    note: `Daily platform usage fee (${daysElapsed}d @ ${(financing.platform_spread * 100).toFixed(3)}%/d)`,
     stripe_ref: null,
   });
 
@@ -306,7 +431,7 @@ export function buildSettlementPlan(params: {
       type: "cover_premium",
       amount: coverPremiumUsd,
       currency: "USD",
-      note: `FX cover metered premium (${coverDays}d @ ${(fxCover.daily_premium * 100).toFixed(4)}%/d)`,
+      note: `Rate lock metered fee (${coverDays}d @ ${(fxCover.daily_premium * 100).toFixed(4)}%/d)`,
       stripe_ref: null,
     });
   }
@@ -318,7 +443,10 @@ export function buildSettlementPlan(params: {
     type: "payout",
     amount: supplierRemainderUsd,
     currency: "USD",
-    note: "Residual 10% holdback minus daily metered fees",
+    note:
+      latePenaltyUsd > 0
+        ? "Remaining holdback + late penalty pass-through minus metered fees"
+        : "Remaining holdback minus daily metered fees",
     stripe_ref: stripeRef,
   });
 
@@ -340,6 +468,7 @@ export function buildSettlementPlan(params: {
     financierInterestUsd,
     platformFeeUsd,
     coverPremiumUsd,
+    latePenaltyUsd,
     financierRepaymentUsd,
     supplierRemainderUsd,
     fxResultPln,

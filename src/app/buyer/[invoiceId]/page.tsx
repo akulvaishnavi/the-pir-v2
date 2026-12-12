@@ -4,6 +4,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   CreditCard,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useTenor } from "@/components/TenorContext";
+import { LATE_PENALTY_DAILY_RATE, round2 } from "@/lib/domain";
 
 export default function BuyerInvoiceApprovalPage() {
   return (
@@ -51,7 +53,7 @@ function BuyerInvoiceApprovalInner() {
           href="/buyer"
           className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 underline"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to All Invoices
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to My Invoices
         </Link>
       </div>
     );
@@ -59,9 +61,16 @@ function BuyerInvoiceApprovalInner() {
 
   const buyer = state.buyers.find((b) => b.company.id === invoice.buyer_id);
   const supplier = state.supplier;
+  const financing = state.financings.find((f) => f.invoice_id === invoice.id);
   const isApproved = ["approved", "listed", "financed", "paid"].includes(
     invoice.status
   );
+  const overdueDays = Math.max(0, state.clock.current_day - invoice.due_day);
+  const isOverdue = invoice.status !== "paid" && overdueDays > 0;
+  const latePenalty = financing
+    ? round2(financing.late_penalty_accrued)
+    : round2(invoice.amount * LATE_PENALTY_DAILY_RATE * overdueDays);
+  const totalDueNow = round2(invoice.amount + latePenalty);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -69,14 +78,14 @@ function BuyerInvoiceApprovalInner() {
         href="/buyer"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
       >
-        <ArrowLeft className="h-3.5 w-3.5" /> All Buyer Invoices
+        <ArrowLeft className="h-3.5 w-3.5" /> My Invoices
       </Link>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              Invoice Summary
+              Buyer Accounts Payable
             </div>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">
               {invoice.invoice_number}
@@ -87,17 +96,41 @@ function BuyerInvoiceApprovalInner() {
             </p>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-500">Amount Due</div>
-            <div className="text-3xl font-bold font-mono text-slate-900">
-              ${invoice.amount.toLocaleString()}
+            <div className="text-xs text-slate-500">
+              {isOverdue ? "Total Due Now (incl. Penalty)" : "Amount Due"}
+            </div>
+            <div
+              className={`text-3xl font-bold font-mono ${
+                isOverdue ? "text-rose-700" : "text-slate-900"
+              }`}
+            >
+              ${totalDueNow.toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
-              Due Day {invoice.due_day} ({invoice.terms_days}-day terms)
+              Fixed Term: Due Day {invoice.due_day} (Net-{invoice.terms_days})
             </div>
           </div>
         </div>
 
-        {/* One-Click Buyer Approval Box */}
+        {/* Overdue Penalty Banner if past due_day */}
+        {isOverdue && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-3 text-xs text-rose-900">
+            <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">
+                Payment Term Missed ({overdueDays} days past Day {invoice.due_day})
+              </div>
+              <p className="mt-0.5">
+                Late payment penalty of{" "}
+                <strong>{(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day</strong>{" "}
+                has kicked in (${latePenalty.toFixed(2)} accrued so far). Pay
+                now to stop further daily penalties.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Step 1: Goods Received Confirmation */}
         <div
           className={`rounded-xl border p-5 ${
             isApproved
@@ -114,13 +147,13 @@ function BuyerInvoiceApprovalInner() {
                   }`}
                 />
                 {isApproved
-                  ? "Invoice Approved & Confirmed"
-                  : "Step 1: Confirm & Approve Invoice"}
+                  ? "Goods Received Confirmed & Payment Term Approved"
+                  : "Step 1: Confirm Goods Received & Approve Payment Date"}
               </div>
               <p className="text-xs text-slate-600 max-w-lg">
                 {isApproved
-                  ? `Approved! Your due date remains Day ${invoice.due_day}, and ${supplier?.name ?? "your supplier"} can now receive early cash based on ${buyer?.company.name}'s payment track record.`
-                  : `Click Approve to confirm you received the goods/services and will pay $${invoice.amount.toLocaleString()} on Day ${invoice.due_day}. Costs $0 and keeps your ${invoice.terms_days}-day terms.`}
+                  ? `Confirmed! Your payment term is fixed through Day ${invoice.due_day} ($0 penalty if paid on time; ${(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day late penalty applies only after Day ${invoice.due_day}).`
+                  : `Confirm goods/services were received and approve paying $${invoice.amount.toLocaleString()} by Day ${invoice.due_day}. Costs $0 if paid on time; ${(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day penalty applies only if Day ${invoice.due_day} is missed.`}
               </p>
             </div>
 
@@ -131,42 +164,41 @@ function BuyerInvoiceApprovalInner() {
                 onClick={() => void approveInvoice(invoice.id)}
                 className="shrink-0 rounded-xl bg-indigo-600 px-5 py-3 text-xs font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-40 transition"
               >
-                Approve Invoice ($0 Cost)
+                Confirm Goods Received
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800 shrink-0">
-                <CheckCircle2 className="h-4 w-4" /> Approved
+                <CheckCircle2 className="h-4 w-4" /> Confirmed
               </span>
             )}
           </div>
         </div>
 
-        {/* Payment Action */}
+        {/* Step 2: Instant Settlement */}
         <div className="rounded-xl border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <CreditCard className="h-4 w-4 text-slate-700" />
-              Step 2: Pay Invoice on Due Date
+              Step 2: Instant Invoice Settlement (Stripe)
             </div>
             <span className="text-xs font-semibold text-slate-600">
               Status:{" "}
               {invoice.status === "paid"
                 ? "Paid"
-                : invoice.status === "open"
-                  ? "Awaiting Approval"
-                  : "Ready to Pay"}
+                : isOverdue
+                  ? "Overdue"
+                  : invoice.status === "open"
+                    ? "Awaiting Confirmation"
+                    : "Ready to Pay"}
             </span>
           </div>
 
           {invoice.status === "paid" ? (
-            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900 flex items-center justify-between">
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900">
               <span className="font-semibold">
-                Payment received! Your supplier&apos;s statement has been
-                updated automatically.
+                Paid in full! Stripe settled the invoice and stopped all daily
+                meters automatically.
               </span>
-              <Link href="/ledger" className="font-bold underline">
-                View Breakdown →
-              </Link>
             </div>
           ) : (
             <div className="space-y-3">
@@ -178,12 +210,12 @@ function BuyerInvoiceApprovalInner() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
                   >
-                    Pay Online (Hosted Checkout)
+                    Pay Instantly on Stripe
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 ) : (
                   <span className="text-xs text-slate-500">
-                    Online payment link unavailable in local demo mode.
+                    Online checkout unavailable in local mode.
                   </span>
                 )}
 
@@ -193,23 +225,23 @@ function BuyerInvoiceApprovalInner() {
                   onClick={() =>
                     void syncInvoice(invoice.id, !state.stripe.configured)
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {state.stripe.configured
-                    ? "I Completed Payment — Refresh Status"
-                    : "Simulate Payment"}
+                    ? "Refresh Payment Status"
+                    : "Simulate Instant Payment"}
                 </button>
               </div>
 
               {invoice.hosted_url && (
                 <p className="text-xs text-slate-500">
-                  Demo test card:{" "}
+                  Test card:{" "}
                   <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
                     4242 4242 4242 4242
                   </code>{" "}
-                  (any future expiry &amp; 3-digit CVC). Once paid, fees stop
-                  automatically and everyone gets settled.
+                  (any future expiry &amp; CVC). Paying early stops your
+                  supplier&apos;s daily fees on the exact day paid.
                 </p>
               )}
             </div>

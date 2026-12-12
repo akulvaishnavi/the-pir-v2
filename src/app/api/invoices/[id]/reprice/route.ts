@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fixInvoiceRate, getAppState } from "@/lib/service";
+import { getAppState, repriceOverdueFinancing } from "@/lib/service";
 
 export async function POST(
   req: NextRequest,
@@ -14,7 +14,7 @@ export async function POST(
         { status: 400 }
       );
     }
-    const result = await fixInvoiceRate(id, body.dailyRate);
+    const result = await repriceOverdueFinancing(id, body.dailyRate);
     const state = await getAppState();
     return NextResponse.json({ ...result, state });
   } catch (err) {

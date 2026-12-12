@@ -34,9 +34,8 @@ interface TenorContextValue {
     amount: number;
     termsDays: number;
     description?: string;
-    fixedDailyRate?: number;
   }) => Promise<string | null>;
-  fixInvoiceRate: (invoiceId: string, dailyRate: number) => Promise<void>;
+  repriceOverdue: (invoiceId: string, dailyRate: number) => Promise<void>;
   approveInvoice: (invoiceId: string) => Promise<void>;
   acceptBid: (input: {
     invoiceId: string;
@@ -158,7 +157,6 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
       amount: number;
       termsDays: number;
       description?: string;
-      fixedDailyRate?: number;
     }): Promise<string | null> => {
       setBusy("Creating & finalizing Stripe Invoice...");
       try {
@@ -187,21 +185,21 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  const fixInvoiceRate = useCallback(
+  const repriceOverdue = useCallback(
     async (invoiceId: string, dailyRate: number) => {
-      setBusy("Updating your fixed daily rate for this buyer...");
+      setBusy("Repricing overdue receivable based on extended risk...");
       try {
-        const res = await fetch(`/api/invoices/${invoiceId}/fix-rate`, {
+        const res = await fetch(`/api/invoices/${invoiceId}/reprice`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ dailyRate }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to update rate");
+        if (!res.ok) throw new Error(data.error || "Repricing failed");
         setState(data.state);
         showToast(
           "success",
-          `Fixed rate set to ${(dailyRate * 100).toFixed(3)}%/day for ${data.invoice.invoice_number}.`
+          `Overdue rate updated to ${(dailyRate * 100).toFixed(3)}%/day.`
         );
       } catch (err) {
         showToast("error", (err as Error).message);
@@ -363,7 +361,7 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
         provisionStripe,
         onboardSupplier,
         createInvoice,
-        fixInvoiceRate,
+        repriceOverdue,
         approveInvoice,
         acceptBid,
         advanceDays,

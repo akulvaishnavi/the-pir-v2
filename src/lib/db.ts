@@ -73,6 +73,9 @@ const SCHEMA_STATEMENTS = [
     last_billed_day INTEGER NOT NULL,
     accrued_interest DOUBLE PRECISION NOT NULL DEFAULT 0,
     accrued_platform_fee DOUBLE PRECISION NOT NULL DEFAULT 0,
+    overdue_rate DOUBLE PRECISION,
+    repriced_at_day INTEGER,
+    late_penalty_accrued DOUBLE PRECISION NOT NULL DEFAULT 0,
     status TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS fx_covers (
@@ -204,6 +207,15 @@ export async function ensureSchema(): Promise<void> {
         await pool.query(
           `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS fixed_daily_rate DOUBLE PRECISION;`
         );
+        await pool.query(
+          `ALTER TABLE financings ADD COLUMN IF NOT EXISTS overdue_rate DOUBLE PRECISION;`
+        );
+        await pool.query(
+          `ALTER TABLE financings ADD COLUMN IF NOT EXISTS repriced_at_day INTEGER;`
+        );
+        await pool.query(
+          `ALTER TABLE financings ADD COLUMN IF NOT EXISTS late_penalty_accrued DOUBLE PRECISION NOT NULL DEFAULT 0;`
+        );
       } else {
         const db = getSqliteDb();
         for (const stmt of SCHEMA_STATEMENTS) {
@@ -214,6 +226,18 @@ export async function ensureSchema(): Promise<void> {
           .all() as Array<{ name: string }>;
         if (!cols.some((c) => c.name === "fixed_daily_rate")) {
           db.exec(`ALTER TABLE invoices ADD COLUMN fixed_daily_rate DOUBLE PRECISION;`);
+        }
+        const finCols = db
+          .prepare(`PRAGMA table_info(financings)`)
+          .all() as Array<{ name: string }>;
+        if (!finCols.some((c) => c.name === "overdue_rate")) {
+          db.exec(`ALTER TABLE financings ADD COLUMN overdue_rate DOUBLE PRECISION;`);
+        }
+        if (!finCols.some((c) => c.name === "repriced_at_day")) {
+          db.exec(`ALTER TABLE financings ADD COLUMN repriced_at_day INTEGER;`);
+        }
+        if (!finCols.some((c) => c.name === "late_penalty_accrued")) {
+          db.exec(`ALTER TABLE financings ADD COLUMN late_penalty_accrued DOUBLE PRECISION NOT NULL DEFAULT 0;`);
         }
       }
     })();

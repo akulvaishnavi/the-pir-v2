@@ -5,16 +5,15 @@ import Link from "next/link";
 import { ArrowRightLeft, Award, Lock, TrendingDown } from "lucide-react";
 import { useTenor } from "@/components/TenorContext";
 import {
-  FX_COVER_DAILY_PREMIUM,
-  PLATFORM_SPREAD_DAILY,
+  computeReceivableNetSummary,
+  computeReceivablePricingBreakdown,
   impliedAnnualRatePct,
   round2,
 } from "@/lib/domain";
 
 export default function ExchangePage() {
-  const { state, loading, busy, acceptBid, fixInvoiceRate } = useTenor();
+  const { state, loading, busy, acceptBid } = useTenor();
   const [fxToggle, setFxToggle] = useState<Record<string, boolean>>({});
-  const [rateDraft, setRateDraft] = useState<Record<string, string>>({});
 
   if (loading || !state) {
     return (
@@ -34,11 +33,12 @@ export default function ExchangePage() {
         <div>
           <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <ArrowRightLeft className="h-5 w-5 text-indigo-600" />
-            Compare Lender Offers
+            Lender Receivable Offers
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            You fix the daily rate for your buyer; lenders match your fixed
-            rate and compete on how much cash they advance upfront.
+            Lenders price each buyer-verified receivable from payment history,
+            days outstanding, and FX volatility. Once sold, the rate is locked
+            through the due date.
           </p>
         </div>
         <Link
@@ -49,26 +49,25 @@ export default function ExchangePage() {
         </Link>
       </div>
 
-      {/* Approved Invoices & Offers */}
       {exchangeInvoices.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500 space-y-2">
-          <p>No buyer-approved invoices yet.</p>
+          <p>No confirmed receivables listed yet.</p>
           <p>
             Send an invoice in{" "}
             <Link
               href="/supplier"
               className="text-indigo-600 font-semibold underline"
             >
-              Send &amp; Manage Invoices
+              Supplier Invoices
             </Link>{" "}
-            and approve it in{" "}
+            and confirm goods received in{" "}
             <Link
               href="/buyer"
               className="text-indigo-600 font-semibold underline"
             >
               Buyer Portal
-            </Link>{" "}
-            to see competing lender offers.
+            </Link>
+            .
           </p>
         </div>
       ) : (
@@ -76,11 +75,7 @@ export default function ExchangePage() {
           const buyer = state.buyers.find((b) => b.company.id === inv.buyer_id);
           const bids = state.bids
             .filter((b) => b.invoice_id === inv.id)
-            .sort((a, b) => b.advance_pct - a.advance_pct);
-          const invFixedRate =
-            inv.fixed_daily_rate ?? bids[0]?.daily_rate ?? 0.00028;
-          const draftPct =
-            rateDraft[inv.id] ?? (invFixedRate * 100).toFixed(3);
+            .sort((a, b) => a.daily_rate - b.daily_rate);
           const fxOn = fxToggle[inv.id] ?? true;
 
           return (
@@ -96,10 +91,10 @@ export default function ExchangePage() {
                     </span>
                     <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
                       {inv.status === "approved"
-                        ? "Offers Open"
+                        ? "Offers Open (Locked to Day " + inv.due_day + ")"
                         : inv.status === "financed"
-                          ? "Funded Early"
-                          : "Paid"}
+                          ? "Sold & Funded"
+                          : "Settled"}
                     </span>
                     {buyer && (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
@@ -110,68 +105,30 @@ export default function ExchangePage() {
                     )}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Invoice Total:{" "}
+                    Face Value:{" "}
                     <strong className="font-mono text-slate-900">
                       ${inv.amount.toLocaleString()}
                     </strong>{" "}
-                    · Due in {inv.terms_days} days · Fixed by Supplier:{" "}
-                    <strong className="font-mono text-indigo-700">
-                      {(invFixedRate * 100).toFixed(3)}%/day
-                    </strong>
+                    · Due Day {inv.due_day} (Net-{inv.terms_days}) · FX Vol: 8%
                   </div>
                 </div>
 
                 {inv.status === "approved" && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
-                      <span className="font-semibold text-slate-700">
-                        Your Rate:
-                      </span>
-                      <input
-                        type="number"
-                        min="0.005"
-                        max="0.500"
-                        step="0.001"
-                        value={draftPct}
-                        onChange={(e) =>
-                          setRateDraft((prev) => ({
-                            ...prev,
-                            [inv.id]: e.target.value,
-                          }))
-                        }
-                        className="w-16 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
-                      />
-                      <span className="text-slate-500">%/d</span>
-                      <button
-                        type="button"
-                        disabled={Boolean(busy)}
-                        onClick={() => {
-                          const dec = Number(draftPct) / 100;
-                          if (!Number.isNaN(dec) && dec > 0) {
-                            void fixInvoiceRate(inv.id, dec);
-                          }
-                        }}
-                        className="rounded bg-indigo-600 px-2 py-0.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
-                      >
-                        Fix
-                      </button>
-                    </div>
-                    <label className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={fxOn}
-                        onChange={(e) =>
-                          setFxToggle((prev) => ({
-                            ...prev,
-                            [inv.id]: e.target.checked,
-                          }))
-                        }
-                        className="h-4 w-4 rounded"
-                      />
-                      <Lock className="h-3.5 w-3.5" />
-                      Lock Rate @ {state.currentSpotRate.toFixed(2)} PLN/USD
-                    </label>
-                  </div>
+                  <label className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={fxOn}
+                      onChange={(e) =>
+                        setFxToggle((prev) => ({
+                          ...prev,
+                          [inv.id]: e.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 rounded"
+                    />
+                    <Lock className="h-3.5 w-3.5" />
+                    Lock Rate @ {state.currentSpotRate.toFixed(2)} PLN/USD
+                  </label>
                 )}
               </div>
 
@@ -181,11 +138,12 @@ export default function ExchangePage() {
                     <tr className="border-b border-slate-200 text-slate-500">
                       <th className="py-2 pr-3 font-semibold">Rank</th>
                       <th className="py-2 pr-3 font-semibold">Lender</th>
-                      <th className="py-2 pr-3 font-semibold">Lender Daily Rate</th>
-                      <th className="py-2 pr-3 font-semibold">Platform Fee</th>
-                      <th className="py-2 pr-3 font-semibold">Annual Rate</th>
+                      <th className="py-2 pr-3 font-semibold">Risk Drivers</th>
+                      <th className="py-2 pr-3 font-semibold">Daily / APR</th>
                       <th className="py-2 pr-3 font-semibold">Cash Today</th>
-                      <th className="py-2 pr-3 font-semibold">Total Daily Cost</th>
+                      <th className="py-2 pr-3 font-semibold">
+                        Net Receivable Price
+                      </th>
                       <th className="py-2 font-semibold text-right">Action</th>
                     </tr>
                   </thead>
@@ -194,11 +152,18 @@ export default function ExchangePage() {
                       const fin = state.financiers.find(
                         (f) => f.id === b.financier_id
                       );
-                      const advanceUsd = round2(inv.amount * b.advance_pct);
-                      const dailyUsd = round2(
-                        advanceUsd * (b.daily_rate + PLATFORM_SPREAD_DAILY) +
-                          (fxOn ? inv.amount * FX_COVER_DAILY_PREMIUM : 0)
-                      );
+                      const bd = computeReceivablePricingBreakdown({
+                        rating: buyer?.rating ?? "A",
+                        termsDays: inv.terms_days,
+                        lenderIndex: idx,
+                      });
+                      const net = computeReceivableNetSummary({
+                        invoiceAmount: inv.amount,
+                        termsDays: inv.terms_days,
+                        dailyRate: b.daily_rate,
+                        advancePct: b.advance_pct,
+                        includeFxCover: fxOn,
+                      });
                       return (
                         <tr
                           key={b.id}
@@ -216,21 +181,22 @@ export default function ExchangePage() {
                           <td className="py-2.5 pr-3 font-semibold text-slate-900">
                             {fin?.name ?? b.financier_id}
                           </td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-600">
+                            Credit {(bd.creditRate * 100).toFixed(3)}% + Term{" "}
+                            {(bd.durationRate * 100).toFixed(3)}% + FX{" "}
+                            {(bd.fxVolRate * 100).toFixed(3)}%
+                          </td>
                           <td className="py-2.5 pr-3 font-mono font-bold text-indigo-700">
-                            {(b.daily_rate * 100).toFixed(3)}%/day
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono text-slate-600">
-                            +{(PLATFORM_SPREAD_DAILY * 100).toFixed(3)}%/day
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono text-slate-700">
-                            {impliedAnnualRatePct(b.daily_rate)}%
+                            {(b.daily_rate * 100).toFixed(3)}%/d (
+                            {impliedAnnualRatePct(b.daily_rate)}%)
                           </td>
                           <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900">
                             {Math.round(b.advance_pct * 100)}% ($
-                            {advanceUsd.toLocaleString()})
+                            {round2(net.cashTodayUsd).toLocaleString()})
                           </td>
                           <td className="py-2.5 pr-3 font-mono text-slate-800">
-                            ${dailyUsd.toFixed(2)}/day
+                            ${net.estNetProceedsUsd.toLocaleString()} (
+                            {net.centsOnDollar.toFixed(1)}¢/$)
                           </td>
                           <td className="py-2.5 text-right">
                             {inv.status === "approved" ? (
@@ -247,7 +213,7 @@ export default function ExchangePage() {
                                 className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
                               >
                                 <TrendingDown className="h-3.5 w-3.5" />
-                                Accept Offer
+                                Sell Receivable
                               </button>
                             ) : (
                               <span

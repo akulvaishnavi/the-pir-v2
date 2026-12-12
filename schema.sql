@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS financings (
   last_billed_day INTEGER NOT NULL,
   accrued_interest DOUBLE PRECISION NOT NULL DEFAULT 0,
   accrued_platform_fee DOUBLE PRECISION NOT NULL DEFAULT 0,
+  overdue_rate DOUBLE PRECISION,
+  repriced_at_day INTEGER,
+  late_penalty_accrued DOUBLE PRECISION NOT NULL DEFAULT 0,
   status TEXT NOT NULL CHECK (status IN ('active', 'settled'))
 );
 
