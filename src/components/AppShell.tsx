@@ -81,25 +81,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const subNav = isBuyerSection ? buyerSteps : isLenderSection ? lenderSteps : supplierSteps;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col overflow-x-clip bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           {/* One fixed-height row: brand · roles · demo controls */}
-          <div className="flex h-14 items-center gap-6">
+          <div className="flex h-14 items-center gap-3 sm:gap-6">
             <Link href="/" className="flex items-center gap-2.5 shrink-0">
               <PirLogo />
-              <span className="text-[15px] font-semibold tracking-tight text-slate-900">
+              <span className="hidden sm:inline text-[15px] font-semibold tracking-tight text-slate-900">
                 The Pir
               </span>
             </Link>
 
-            <nav aria-label="Role" className="flex h-full items-stretch gap-1">
+            <nav aria-label="Role" className="flex h-full shrink-0 items-stretch">
               {roles.map((r) => (
                 <Link
                   key={r.label}
                   href={r.href}
                   aria-current={r.active ? "page" : undefined}
-                  className={`relative flex items-center px-3 text-sm transition-colors ${
+                  className={`relative flex items-center px-2 sm:px-3 text-sm transition-colors ${
                     r.active
                       ? "text-slate-900 font-semibold after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-t after:bg-indigo-500"
                       : "text-slate-500 hover:text-slate-800"
@@ -110,8 +110,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </nav>
 
-            <div className="ml-auto flex items-center gap-3 text-xs text-slate-600">
-              <span className="hidden lg:inline text-slate-500">
+            <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3 whitespace-nowrap text-xs text-slate-600">
+              <span className="hidden xl:inline text-slate-500">
                 {stripe?.configured
                   ? stripe.provisioned
                     ? "Stripe billing connected"
@@ -130,10 +130,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
 
               <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50">
-                <span className="px-3 py-1.5 text-slate-700">
+                <span className="px-2.5 py-1.5 text-slate-700">
                   <span className="font-semibold text-slate-900">Day {currentDay}</span>
-                  <span className="mx-2 text-slate-300">·</span>
-                  1 USD = {(state?.currentSpotRate ?? 4.02).toFixed(2)} PLN
+                  <span className="hidden lg:inline">
+                    <span className="mx-2 text-slate-300">·</span>
+                    1 USD = {(state?.currentSpotRate ?? 4.02).toFixed(2)} PLN
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -141,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   disabled={Boolean(busy) || currentDay >= 90}
                   className="border-l border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-white disabled:opacity-40"
                 >
-                  +1 day
+                  +1d
                 </button>
                 <button
                   type="button"
@@ -149,7 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   disabled={Boolean(busy) || currentDay >= 90}
                   className="border-l border-slate-200 px-2.5 py-1.5 font-medium text-indigo-800 hover:bg-white disabled:opacity-40"
                 >
-                  +10 days
+                  +10d
                 </button>
               </div>
 
@@ -171,7 +173,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="inline-flex items-center gap-1 p-1.5 text-slate-500 hover:text-rose-700 disabled:opacity-40"
               >
                 <RotateCcw className="h-4 w-4" />
-                <span className="hidden sm:inline">Reset</span>
+                <span className="hidden xl:inline">Reset</span>
               </button>
             </div>
           </div>
