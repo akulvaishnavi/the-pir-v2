@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Coins,
@@ -22,7 +23,7 @@ import {
   round2,
 } from "@/lib/domain";
 
-export default function SupplierPage() {
+export default function SupplierInvoicesPage() {
   const {
     state,
     loading,
@@ -45,7 +46,7 @@ export default function SupplierPage() {
   if (loading || !state) {
     return (
       <div className="py-16 text-center text-sm text-slate-500">
-        Loading supplier workspace...
+        Loading your invoices...
       </div>
     );
   }
@@ -73,32 +74,48 @@ export default function SupplierPage() {
 
   return (
     <div className="space-y-6">
-      {/* Top KPI Cards */}
+      {/* Gentle onboarding reminder if user skipped Step 1 */}
+      {!state.onboarded && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-indigo-950">
+            <strong>Tip:</strong> Confirm your business profile and payout
+            currency in Step 1 before sending invoices.
+          </span>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
+          >
+            Complete Business Setup
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
+      {/* Simple Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium text-slate-500">
-            Supplier Account
-          </div>
+          <div className="text-xs font-medium text-slate-500">Your Business</div>
           <div className="mt-1 text-base font-bold text-slate-900">
             {supplier?.name ?? "Kraków Dev Studio"}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Poland (PLN home) · Cash Wallet:{" "}
+            Cash Wallet:{" "}
             <span className="font-mono font-semibold text-slate-800">
               ${(supplier?.wallet_balance ?? 0).toLocaleString()}
-            </span>
+            </span>{" "}
+            · Home: {supplier?.home_currency ?? "PLN"}
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
-            Stripe Plan Credit Balance
+            Starter Fee Credits Left
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono text-indigo-700">
               ${state.clock.credit_balance_usd.toFixed(2)}
             </span>
-            <span className="text-xs text-slate-400">/ $500.00</span>
+            <span className="text-xs text-slate-400">/ $500</span>
           </div>
           <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div
@@ -109,32 +126,31 @@ export default function SupplierPage() {
             />
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Burned: ${totalCreditUsed.toFixed(2)} across {state.meterLogs.length}{" "}
-            meter ticks
+            Used so far: ${totalCreditUsed.toFixed(2)}
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
-            Spot USD/PLN Rate (Day {state.clock.current_day})
+            Today&apos;s Exchange Rate
           </div>
           <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
-            {state.currentSpotRate.toFixed(4)}
+            {state.currentSpotRate.toFixed(2)} PLN
           </div>
           <div className="mt-1 text-xs text-slate-500">
             {activeCover ? (
               <span className="text-emerald-700 font-medium">
-                Locked @ {activeCover.locked_rate.toFixed(4)}
+                Your rate locked at {activeCover.locked_rate.toFixed(2)} PLN
               </span>
             ) : (
-              "Unhedged spot market"
+              "per 1 USD (Day " + state.clock.current_day + ")"
             )}
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
-            FX Cover Protection Impact
+            Saved by Rate Lock
           </div>
           {activeCover ? (
             (() => {
@@ -153,8 +169,7 @@ export default function SupplierPage() {
                     {mtm.savedPln.toLocaleString()}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    Locked PLN {mtm.lockedPln.toLocaleString()} vs spot PLN{" "}
-                    {mtm.unhedgedPln.toLocaleString()}
+                    Guaranteed PLN {mtm.lockedPln.toLocaleString()}
                   </div>
                 </>
               );
@@ -165,7 +180,7 @@ export default function SupplierPage() {
                 —
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                Toggle FX cover when accepting a bid
+                Turn on Rate Lock when accepting cash
               </div>
             </>
           )}
@@ -174,7 +189,6 @@ export default function SupplierPage() {
 
       {/* Create Invoice + Active Invoices */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Create Invoice Form */}
         <form
           onSubmit={(e) => void handleCreate(e)}
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 h-fit"
@@ -182,13 +196,13 @@ export default function SupplierPage() {
           <div className="flex items-center gap-2">
             <FilePlus2 className="h-4 w-4 text-indigo-600" />
             <h2 className="text-sm font-bold text-slate-900">
-              1. Send Cross-Border Invoice
+              Send a New Invoice
             </h2>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Buyer
+              Bill To (Buyer)
             </label>
             <select
               value={buyerId}
@@ -197,8 +211,8 @@ export default function SupplierPage() {
             >
               {state.buyers.map((b) => (
                 <option key={b.company.id} value={b.company.id}>
-                  {b.company.name} ({b.company.country}) — Rating {b.rating} (
-                  {b.avg_days_late}d avg late)
+                  {b.company.name} ({b.company.country}) — Trust Score{" "}
+                  {b.rating}
                 </option>
               ))}
             </select>
@@ -220,23 +234,23 @@ export default function SupplierPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Payment Terms
+                Due In
               </label>
               <select
                 value={termsDays}
                 onChange={(e) => setTermsDays(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
               >
-                <option value="30">Net-30</option>
-                <option value="60">Net-60</option>
-                <option value="90">Net-90</option>
+                <option value="30">30 days</option>
+                <option value="60">60 days</option>
+                <option value="90">90 days</option>
               </select>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Line Item Description
+              What is this invoice for?
             </label>
             <input
               type="text"
@@ -251,21 +265,19 @@ export default function SupplierPage() {
             disabled={Boolean(busy)}
             className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-40 transition"
           >
-            Create &amp; Finalize Stripe Invoice
+            Create &amp; Send Invoice
           </button>
 
           <p className="text-[11px] text-slate-500">
-            Creates a real Stripe Invoice (<code className="font-mono">send_invoice</code>)
-            with a Hosted Payment Link for the buyer.
+            Generates a hosted payment link for your buyer and opens the invoice
+            for early-cash offers once they approve.
           </p>
         </form>
 
-        {/* Invoices & Financing Actions */}
+        {/* Invoices & Early Cash Offers */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Invoices &amp; Daily Financing
-            </h2>
+            <h2 className="text-sm font-bold text-slate-900">Your Invoices</h2>
             <span className="text-xs text-slate-500">
               {state.invoices.length} invoice(s)
             </span>
@@ -273,9 +285,8 @@ export default function SupplierPage() {
 
           {state.invoices.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500">
-              No invoices yet. Click{" "}
-              <strong>Create &amp; Finalize Stripe Invoice</strong> on the left
-              to start the demo flow.
+              No invoices sent yet. Use <strong>Send a New Invoice</strong> on
+              the left to bill a buyer.
             </div>
           ) : (
             state.invoices.map((inv) => {
@@ -306,6 +317,17 @@ export default function SupplierPage() {
                   )
                 : 0;
 
+              const statusLabel =
+                inv.status === "open"
+                  ? "Waiting for Buyer Approval"
+                  : inv.status === "approved"
+                    ? "Approved — Offers Ready"
+                    : inv.status === "financed"
+                      ? "Funded Early"
+                      : inv.status === "paid"
+                        ? "Paid & Settled"
+                        : inv.status;
+
               return (
                 <div
                   key={inv.id}
@@ -313,12 +335,12 @@ export default function SupplierPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-slate-900 font-mono">
                           {inv.invoice_number}
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             inv.status === "paid"
                               ? "bg-emerald-100 text-emerald-800"
                               : inv.status === "financed"
@@ -328,29 +350,20 @@ export default function SupplierPage() {
                                   : "bg-amber-100 text-amber-800"
                           }`}
                         >
-                          {inv.status}
+                          {statusLabel}
                         </span>
                         {buyer && (
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                            {buyer.company.name} · Rating {buyer.rating}
+                            {buyer.company.name} · Score {buyer.rating}
                           </span>
                         )}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        Amount:{" "}
+                        Total:{" "}
                         <strong className="text-slate-900 font-mono">
                           ${inv.amount.toLocaleString()}
                         </strong>{" "}
-                        · Net-{inv.terms_days} (Due Day {inv.due_day})
-                        {inv.stripe_invoice_id && (
-                          <>
-                            {" "}
-                            · Stripe:{" "}
-                            <code className="font-mono text-indigo-700">
-                              {inv.stripe_invoice_id}
-                            </code>
-                          </>
-                        )}
+                        · Due Day {inv.due_day} ({inv.terms_days}-day terms)
                       </div>
                     </div>
 
@@ -360,7 +373,7 @@ export default function SupplierPage() {
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
-                        Buyer Portal
+                        Open as Buyer
                         <ArrowUpRight className="h-3 w-3" />
                       </Link>
                       {inv.hosted_url && (
@@ -370,37 +383,36 @@ export default function SupplierPage() {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                         >
-                          Pay Hosted Link
+                          Payment Link
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
                   </div>
 
-                  {/* Step 2 Prompt if open */}
+                  {/* Step 2 Prompt */}
                   {inv.status === "open" && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-amber-900">
-                        Waiting on <strong>{buyer?.company.name}</strong> to
-                        click Approve on the Buyer Portal before lenders can
-                        bid.
+                        Next: Send to <strong>{buyer?.company.name}</strong> for
+                        one-click approval so lenders can quote low rates.
                       </span>
                       <Link
                         href={`/buyer/${inv.id}`}
                         className="rounded-md bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
                       >
-                        Open Buyer Approval Page →
+                        Go to Buyer Approval →
                       </Link>
                     </div>
                   )}
 
-                  {/* Step 3-4: Accept Best Bid & Toggle FX Cover */}
+                  {/* Step 3-4: Choose Offer & Rate Lock */}
                   {inv.status === "approved" && bids.length > 0 && (
                     <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs font-bold text-indigo-950">
-                          {bids.length} Financier Bids Ready — Pick One &amp;
-                          Choose FX Protection
+                          {bids.length} Lender Offers Ready — Pick One &amp;
+                          Choose Rate Lock
                         </div>
                         <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
                           <input
@@ -415,14 +427,14 @@ export default function SupplierPage() {
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                           />
                           <Lock className="h-3.5 w-3.5 text-emerald-600" />
-                          Lock USD/PLN @ {state.currentSpotRate.toFixed(4)} (
-                          {(FX_COVER_DAILY_PREMIUM * 100).toFixed(4)}%/day)
+                          Lock exchange rate @ {state.currentSpotRate.toFixed(2)}{" "}
+                          PLN/USD
                         </label>
                       </div>
 
                       <div className="rounded-lg bg-white border border-indigo-100 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                         <span className="text-slate-700">
-                          Best offer lands as{" "}
+                          Best offer sends{" "}
                           <strong className="font-mono text-slate-950">
                             ${estAdvanceUsd.toLocaleString()} (PLN{" "}
                             {estLandsPln.toLocaleString()})
@@ -430,8 +442,7 @@ export default function SupplierPage() {
                           today
                         </span>
                         <span className="font-mono font-bold text-indigo-700">
-                          All-in daily rent: ${estDailyUsd.toFixed(2)}/day (est.
-                          60d: ${(estDailyUsd * 60).toFixed(0)})
+                          Daily cost: ${estDailyUsd.toFixed(2)}/day until paid
                         </span>
                       </div>
 
@@ -456,16 +467,16 @@ export default function SupplierPage() {
                                   </span>
                                   {idx === 0 && (
                                     <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                                      BEST
+                                      LOWEST
                                     </span>
                                   )}
                                 </div>
                                 <div className="mt-1.5 font-mono text-sm font-bold text-indigo-700">
-                                  {(b.daily_rate * 100).toFixed(3)}%/day
+                                  {(b.daily_rate * 100).toFixed(3)}% / day
                                 </div>
                                 <div className="text-[11px] text-slate-500">
-                                  {impliedAnnualRatePct(b.daily_rate)}% APR ·{" "}
-                                  {Math.round(b.advance_pct * 100)}% advance ($
+                                  {impliedAnnualRatePct(b.daily_rate)}% annual ·{" "}
+                                  {Math.round(b.advance_pct * 100)}% cash now ($
                                   {round2(
                                     inv.amount * b.advance_pct
                                   ).toLocaleString()}
@@ -485,7 +496,7 @@ export default function SupplierPage() {
                                 }
                                 className="w-full rounded-md bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
                               >
-                                Accept Bid
+                                Accept &amp; Get Cash
                               </button>
                             </div>
                           );
@@ -494,18 +505,18 @@ export default function SupplierPage() {
                     </div>
                   )}
 
-                  {/* Active Financing / Meters Running */}
+                  {/* Active Early Cash Summary */}
                   {financing && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                         <div>
-                          <div className="text-slate-500">Advance Received</div>
+                          <div className="text-slate-500">Cash Received</div>
                           <div className="font-mono font-bold text-slate-900">
                             ${financing.principal.toLocaleString()}
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Days Metered</div>
+                          <div className="text-slate-500">Days Active</div>
                           <div className="font-mono font-bold text-slate-900">
                             {Math.max(
                               0,
@@ -516,9 +527,7 @@ export default function SupplierPage() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">
-                            Financing + Spread
-                          </div>
+                          <div className="text-slate-500">Fees Accrued</div>
                           <div className="font-mono font-bold text-indigo-700">
                             $
                             {(
@@ -528,11 +537,11 @@ export default function SupplierPage() {
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">FX Cover Status</div>
+                          <div className="text-slate-500">Rate Protection</div>
                           <div className="font-mono font-bold text-emerald-700">
                             {cover
-                              ? `Locked ${cover.locked_rate.toFixed(4)} ($${cover.accrued_premium_usd.toFixed(2)})`
-                              : "No FX Cover"}
+                              ? `Locked @ ${cover.locked_rate.toFixed(2)} ($${cover.accrued_premium_usd.toFixed(2)})`
+                              : "Off"}
                           </div>
                         </div>
                       </div>
@@ -541,27 +550,25 @@ export default function SupplierPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
                           <span className="text-slate-600 flex items-center gap-1.5">
                             <TrendingUp className="h-3.5 w-3.5 text-indigo-600" />
-                            Use <strong>+1d / +10d</strong> in the top bar to
-                            tick meters, then pay via Hosted Invoice.
+                            Use <strong>+1 day / +10 days</strong> above to
+                            simulate time, then pay the invoice as the buyer.
                           </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={Boolean(busy)}
-                              onClick={() =>
-                                void syncInvoice(
-                                  inv.id,
-                                  !state.stripe.configured
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
-                            >
-                              <Coins className="h-3.5 w-3.5" />
-                              {state.stripe.configured
-                                ? "Sync Paid Status from Stripe"
-                                : "Simulate Buyer Payment"}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(busy)}
+                            onClick={() =>
+                              void syncInvoice(
+                                inv.id,
+                                !state.stripe.configured
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+                          >
+                            <Coins className="h-3.5 w-3.5" />
+                            {state.stripe.configured
+                              ? "Check Buyer Payment"
+                              : "Simulate Buyer Payment"}
+                          </button>
                         </div>
                       )}
 
@@ -569,14 +576,14 @@ export default function SupplierPage() {
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs text-emerald-800">
                           <span className="inline-flex items-center gap-1.5 font-semibold">
                             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            Settled on Day {financing.end_day}. Meters stopped &amp;
-                            financier repaid.
+                            Settled on Day {financing.end_day}. Daily fees
+                            stopped automatically.
                           </span>
                           <Link
                             href="/ledger"
                             className="font-bold underline hover:text-emerald-950"
                           >
-                            View Balanced Ledger →
+                            View Money Breakdown →
                           </Link>
                         </div>
                       )}
@@ -589,7 +596,7 @@ export default function SupplierPage() {
         </div>
       </div>
 
-      {/* Live Recharts Visualizations */}
+      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <FxPathChart
           fxSeries={state.fxSeries}

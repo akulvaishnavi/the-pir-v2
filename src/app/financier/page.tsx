@@ -11,22 +11,21 @@ export default function FinancierPage() {
   if (loading || !state) {
     return (
       <div className="py-16 text-center text-sm text-slate-500">
-        Loading financier console...
+        Loading lender wallets...
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <Landmark className="h-5 w-5 text-indigo-600" />
-          Financier Wallets &amp; Self-Liquidating Portfolio
+          Lender Wallets &amp; Active Invoices
         </h1>
-        <p className="text-xs text-slate-500">
-          Short-duration receivables backed by verified corporate buyers.
-          Repayment routes automatically on Stripe{" "}
-          <code className="font-mono">invoice.paid</code>.
+        <p className="mt-1 text-xs text-slate-500">
+          Lenders fund buyer-approved invoices and get repaid automatically
+          (principal + daily interest) when the buyer pays the invoice.
         </p>
       </div>
 
@@ -63,13 +62,13 @@ export default function FinancierPage() {
 
               <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
                 <div>
-                  <div className="text-slate-500">Prepaid Wallet</div>
+                  <div className="text-slate-500">Available Funds</div>
                   <div className="font-mono text-base font-bold text-slate-900">
                     ${fin.wallet_balance.toLocaleString()}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Active Deployed</div>
+                  <div className="text-slate-500">Currently Lent</div>
                   <div className="font-mono text-base font-bold text-indigo-700">
                     ${activeDeployed.toLocaleString()}
                   </div>
@@ -77,9 +76,9 @@ export default function FinancierPage() {
               </div>
 
               <div className="flex justify-between text-xs text-slate-600 pt-1">
-                <span>Positions: {positions.length}</span>
+                <span>Funded Invoices: {positions.length}</span>
                 <span>
-                  Accrued Yield:{" "}
+                  Interest Earned:{" "}
                   <strong className="font-mono text-emerald-700">
                     +${interestEarned.toFixed(2)}
                   </strong>
@@ -93,13 +92,13 @@ export default function FinancierPage() {
       {/* Portfolio Positions Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-sm font-bold text-slate-900 mb-3">
-          Funded Receivable Positions
+          Funded Invoice Positions
         </h2>
 
         {state.financings.length === 0 ? (
           <p className="text-xs text-slate-500 py-6 text-center">
-            No financed invoices yet. Accept a bid on the Supplier or Exchange
-            page to fund a position.
+            No funded invoices yet. Accept an offer on the Supplier page to fund
+            an invoice.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -108,9 +107,9 @@ export default function FinancierPage() {
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2 pr-3 font-semibold">Invoice</th>
                   <th className="py-2 pr-3 font-semibold">Buyer</th>
-                  <th className="py-2 pr-3 font-semibold">Financier</th>
-                  <th className="py-2 pr-3 font-semibold">Principal</th>
-                  <th className="py-2 pr-3 font-semibold">Daily Rate / APR</th>
+                  <th className="py-2 pr-3 font-semibold">Lender</th>
+                  <th className="py-2 pr-3 font-semibold">Amount Advanced</th>
+                  <th className="py-2 pr-3 font-semibold">Daily Rate / Annual</th>
                   <th className="py-2 pr-3 font-semibold">Days</th>
                   <th className="py-2 pr-3 font-semibold">Interest Earned</th>
                   <th className="py-2 font-semibold">Status</th>
@@ -138,7 +137,7 @@ export default function FinancierPage() {
                         {inv?.invoice_number ?? f.invoice_id}
                       </td>
                       <td className="py-2.5 pr-3 text-slate-700">
-                        {buyer?.company.name} (Rating {buyer?.rating})
+                        {buyer?.company.name} (Score {buyer?.rating})
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-slate-900">
                         {fin?.name}

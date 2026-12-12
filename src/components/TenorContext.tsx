@@ -23,6 +23,12 @@ interface TenorContextValue {
   clearToast: () => void;
   refresh: () => Promise<void>;
   provisionStripe: () => Promise<void>;
+  onboardSupplier: (input: {
+    name: string;
+    country: string;
+    homeCurrency: string;
+    email: string;
+  }) => Promise<boolean>;
   createInvoice: (input: {
     buyerId: string;
     amount: number;
@@ -111,6 +117,38 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
       setBusy(null);
     }
   }, [showToast]);
+
+  const onboardSupplier = useCallback(
+    async (input: {
+      name: string;
+      country: string;
+      homeCurrency: string;
+      email: string;
+    }): Promise<boolean> => {
+      setBusy("Setting up your invoice & payout account...");
+      try {
+        const res = await fetch("/api/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Onboarding failed");
+        setState(data.state);
+        showToast(
+          "success",
+          `${data.supplier.name} is onboarded and ready to send invoices.`
+        );
+        return true;
+      } catch (err) {
+        showToast("error", (err as Error).message);
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [showToast]
+  );
 
   const createInvoice = useCallback(
     async (input: {
@@ -295,6 +333,7 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
         clearToast,
         refresh,
         provisionStripe,
+        onboardSupplier,
         createInvoice,
         approveInvoice,
         acceptBid,

@@ -1,4 +1,4 @@
-import { dbAll, dbGet, dbRun, getDbBackend, getStripeStateValue } from "./db";
+import { dbAll, dbGet, dbRun, getDbBackend, getStripeStateValue, setStripeStateValue } from "./db";
 import {
   BID_FEE_USD,
   EXCHANGE_FUNDING_FEE_PCT,
@@ -105,8 +105,10 @@ export async function getAppState(): Promise<AppState> {
   );
 
   const currentSpotRate = await getCurrentSpotRate(clock.current_day);
+  const onboardedVal = await getStripeStateValue("supplier_onboarded");
 
   return {
+    onboarded: onboardedVal === "true",
     clock,
     stripe: {
       configured: isStripeConfigured(),
@@ -848,6 +850,54 @@ export async function syncInvoiceFromStripe(invoiceId: string): Promise<{
   return { status: stripeInv.status ?? invoice.status, settled: false };
 }
 
+export async function onboardSupplier(params: {
+  name: string;
+  country: string;
+  homeCurrency: string;
+  email: string;
+}): Promise<{ supplier: Company; provisioned: boolean }> {
+  await ensureSeeded();
+
+  const cleanName = params.name.trim();
+  const cleanEmail = params.email.trim();
+  if (!cleanName || !cleanEmail) {
+    throw new Error("Business name and billing email are required.");
+  }
+
+  const supplier = await dbGet<Company>(
+    `SELECT * FROM companies WHERE role = 'supplier' LIMIT 1`
+  );
+  if (!supplier) throw new Error("Supplier record not found.");
+
+  await dbRun(
+    `UPDATE companies
+     SET name = $1, country = $2, home_currency = $3, email = $4
+     WHERE id = $5`,
+    [cleanName, params.country, params.homeCurrency, cleanEmail, supplier.id]
+  );
+
+  const stripe = getStripeClient();
+  if (stripe && supplier.stripe_customer_id) {
+    try {
+      await stripe.customers.update(supplier.stripe_customer_id, {
+        name: cleanName,
+        email: cleanEmail,
+      });
+    } catch {
+      // Non-fatal if customer needs re-provisioning
+    }
+  }
+
+  const prov = await ensureStripeInfrastructure();
+  await setStripeStateValue("supplier_onboarded", "true");
+
+  const updated = await dbGet<Company>(
+    `SELECT * FROM companies WHERE id = $1`,
+    [supplier.id]
+  );
+  return { supplier: updated!, provisioned: prov.provisioned };
+}
+
 export async function resetDemoState(options?: {
   withSampleInvoice?: boolean;
 }): Promise<void> {
@@ -855,4 +905,5 @@ export async function resetDemoState(options?: {
     preserveStripeIds: true,
     withSampleInvoice: options?.withSampleInvoice ?? false,
   });
+  await setStripeStateValue("supplier_onboarded", "false");
 }

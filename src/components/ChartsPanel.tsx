@@ -28,7 +28,7 @@ export function FxPathChart({
   const data = fxSeries
     .filter((pt) => pt.day <= Math.max(30, currentDay + 10))
     .map((pt) => ({
-      day: `D${pt.day}`,
+      day: `Day ${pt.day}`,
       dayNum: pt.day,
       spot: pt.day <= currentDay ? pt.rate : null,
       projected: pt.day >= currentDay ? pt.rate : null,
@@ -40,16 +40,15 @@ export function FxPathChart({
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
-            USD/PLN Exchange Rate Path
+            Exchange Rate Protection (USD → PLN)
           </h3>
           <p className="text-xs text-slate-500">
-            Solid line = realized to Day {currentDay} · Dashed = simulated forward
-            curve
+            Market rate up to Day {currentDay} vs. your locked guarantee
           </p>
         </div>
         {activeCover && (
           <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 font-mono">
-            Locked: {activeCover.locked_rate.toFixed(4)}
+            Your Rate Lock: {activeCover.locked_rate.toFixed(2)} PLN
           </span>
         )}
       </div>
@@ -73,7 +72,7 @@ export function FxPathChart({
             />
             <Tooltip
               formatter={(value: unknown) =>
-                typeof value === "number" ? value.toFixed(4) : ""
+                typeof value === "number" ? `${value.toFixed(4)} PLN` : ""
               }
             />
             {activeCover && (
@@ -82,7 +81,7 @@ export function FxPathChart({
                 stroke="#059669"
                 strokeDasharray="4 4"
                 label={{
-                  value: `Lock ${activeCover.locked_rate.toFixed(3)}`,
+                  value: `Locked ${activeCover.locked_rate.toFixed(2)}`,
                   position: "insideTopRight",
                   fill: "#059669",
                   fontSize: 11,
@@ -92,7 +91,7 @@ export function FxPathChart({
             <Area
               type="monotone"
               dataKey="spot"
-              name="Spot USD/PLN"
+              name="Market Rate"
               stroke="#4f46e5"
               strokeWidth={2.5}
               fill="url(#spotGrad)"
@@ -101,7 +100,7 @@ export function FxPathChart({
             <Area
               type="monotone"
               dataKey="projected"
-              name="Simulated Path"
+              name="Forecast"
               stroke="#94a3b8"
               strokeDasharray="4 4"
               strokeWidth={1.5}
@@ -123,7 +122,7 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
 
   for (const log of meterLogs) {
     const existing = byDay.get(log.sim_day) ?? {
-      day: `D${log.sim_day}`,
+      day: `Day ${log.sim_day}`,
       dayNum: log.sim_day,
       financing: 0,
       fxCover: 0,
@@ -146,25 +145,17 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-3">
         <h3 className="text-sm font-semibold text-slate-900">
-          Daily Stripe Metered Usage (USD / Day)
+          Daily Cost Breakdown (USD / Day)
         </h3>
         <p className="text-xs text-slate-500">
-          Each day emits real{" "}
-          <code className="font-mono text-indigo-700">
-            financing_dollar_days
-          </code>{" "}
-          &amp;{" "}
-          <code className="font-mono text-emerald-700">
-            fx_cover_dollar_days
-          </code>{" "}
-          events
+          You pay only for the days before your buyer settles the invoice
         </p>
       </div>
 
       {data.length === 0 ? (
         <div className="h-56 flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
-          Accept a bid and click &ldquo;+1d&rdquo; or &ldquo;+10d&rdquo; to see
-          daily meter ticks.
+          Accept an offer and advance days (+1 day / +10 days) to see daily
+          costs.
         </div>
       ) : (
         <div className="h-56 w-full">
@@ -188,14 +179,14 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Bar
                 dataKey="financing"
-                name="Financing ($/day)"
+                name="Early Cash Fee"
                 stackId="a"
                 fill="#4f46e5"
                 radius={[0, 0, 0, 0]}
               />
               <Bar
                 dataKey="fxCover"
-                name="FX Cover ($/day)"
+                name="Rate Lock Fee"
                 stackId="a"
                 fill="#10b981"
                 radius={[4, 4, 0, 0]}

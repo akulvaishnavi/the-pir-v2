@@ -1,43 +1,49 @@
 "use client";
 
-import React from "react";
-import { Activity, BookOpen, CheckCircle2 } from "lucide-react";
+import React, { useState } from "react";
+import { Activity, BookOpen, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { useTenor } from "@/components/TenorContext";
 import { round2 } from "@/lib/domain";
 
 export default function LedgerPage() {
   const { state, loading } = useTenor();
+  const [showTechAudit, setShowTechAudit] = useState(false);
 
   if (loading || !state) {
     return (
       <div className="py-16 text-center text-sm text-slate-500">
-        Loading ledger...
+        Loading statements...
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <BookOpen className="h-5 w-5 text-indigo-600" />
-          Double-Entry Settlement Ledger &amp; Stripe Meter Audit
+          Statements &amp; Payment Breakdown
         </h1>
-        <p className="text-xs text-slate-500">
-          Accountant view: every advance, daily metered fee, FX cover result,
-          and buyer repayment reconciles to the invoice face value.
+        <p className="mt-1 text-xs text-slate-500">
+          Clear accounting for every dollar: early cash received, daily fees,
+          rate-lock savings, lender repayment, and your final payout.
         </p>
       </div>
 
-      {/* Per-Invoice Waterfall Reconciliation Cards */}
+      {/* Per-Invoice Settlement Breakdown Cards */}
       {state.invoices.filter((i) => i.status === "paid").length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {state.invoices
             .filter((i) => i.status === "paid")
             .map((inv) => {
               const rows = state.ledger.filter((l) => l.invoice_id === inv.id);
+              const buyerName = state.buyers.find(
+                (b) => b.company.id === inv.buyer_id
+              )?.company.name;
               const finRepaid = rows
-                .filter((r) => r.type === "repayment" && r.party !== state.buyers.find((b) => b.company.id === inv.buyer_id)?.company.name)
+                .filter(
+                  (r) => r.type === "repayment" && r.party !== buyerName
+                )
                 .reduce((s, r) => s + r.amount, 0);
               const platformFee = rows
                 .filter((r) => r.type === "platform_fee")
@@ -64,39 +70,39 @@ export default function LedgerPage() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="font-mono text-sm font-bold text-slate-900">
-                      {inv.invoice_number} — Settlement Waterfall
+                      {inv.invoice_number} — Final Breakdown
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      {balanced ? "Balanced ✓" : "Check"}
+                      {balanced ? "Reconciled ✓" : "Check"}
                     </span>
                   </div>
 
                   <dl className="space-y-1.5 text-xs">
                     <div className="flex justify-between font-semibold text-slate-900 pb-1.5 border-b border-slate-100">
-                      <dt>Buyer Paid (Gross)</dt>
+                      <dt>Paid by {buyerName ?? "Buyer"}</dt>
                       <dd className="font-mono">${inv.amount.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <dt>→ Financier Repayment (Principal + Interest)</dt>
+                      <dt>→ Lender Repayment (Advance + Interest)</dt>
                       <dd className="font-mono">${finRepaid.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <dt>→ Tenor Platform Financing Spread</dt>
+                      <dt>→ Tenor Daily Service Fee</dt>
                       <dd className="font-mono">${platformFee.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <dt>→ FX Cover Metered Premium</dt>
+                      <dt>→ Rate Lock Protection Fee</dt>
                       <dd className="font-mono">${coverPrem.toFixed(2)}</dd>
                     </div>
                     <div className="flex justify-between font-bold text-indigo-800 pt-1 border-t border-slate-100">
-                      <dt>→ Supplier Remainder Payout</dt>
+                      <dt>→ Final Payout to Your Account</dt>
                       <dd className="font-mono">
                         ${supplierPayout.toFixed(2)}
                       </dd>
                     </div>
                     <div className="flex justify-between text-emerald-700 font-semibold pt-1">
-                      <dt>Realized FX Protection Result</dt>
+                      <dt>Saved by Exchange Rate Lock</dt>
                       <dd className="font-mono">
                         {fxSaved >= 0 ? "+" : ""}PLN {fxSaved.toLocaleString()}
                       </dd>
@@ -108,14 +114,15 @@ export default function LedgerPage() {
         </div>
       )}
 
-      {/* Full Ledger Entries */}
+      {/* Money Movements Table */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-sm font-bold text-slate-900 mb-3">
-          Journal Entries ({state.ledger.length})
+          Transaction History ({state.ledger.length})
         </h2>
         {state.ledger.length === 0 ? (
           <p className="text-xs text-slate-500 py-6 text-center">
-            No ledger movements yet.
+            No transactions yet. Accept an offer on an approved invoice to see
+            cash movements.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -125,10 +132,9 @@ export default function LedgerPage() {
                   <th className="py-2 pr-3 font-semibold">Day</th>
                   <th className="py-2 pr-3 font-semibold">Invoice</th>
                   <th className="py-2 pr-3 font-semibold">Party</th>
-                  <th className="py-2 pr-3 font-semibold">Type</th>
+                  <th className="py-2 pr-3 font-semibold">Movement</th>
                   <th className="py-2 pr-3 font-semibold">Amount</th>
-                  <th className="py-2 pr-3 font-semibold">Note</th>
-                  <th className="py-2 font-semibold">Stripe Ref</th>
+                  <th className="py-2 font-semibold">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -139,7 +145,7 @@ export default function LedgerPage() {
                   return (
                     <tr key={row.id}>
                       <td className="py-2 pr-3 font-mono text-slate-600">
-                        D{row.sim_day}
+                        Day {row.sim_day}
                       </td>
                       <td className="py-2 pr-3 font-mono font-semibold text-slate-900">
                         {inv?.invoice_number ?? row.invoice_id}
@@ -159,10 +165,7 @@ export default function LedgerPage() {
                           maximumFractionDigits: 2,
                         })}
                       </td>
-                      <td className="py-2 pr-3 text-slate-600">{row.note}</td>
-                      <td className="py-2 font-mono text-[11px] text-indigo-700">
-                        {row.stripe_ref ?? "—"}
-                      </td>
+                      <td className="py-2 text-slate-600">{row.note}</td>
                     </tr>
                   );
                 })}
@@ -172,66 +175,104 @@ export default function LedgerPage() {
         )}
       </div>
 
-      {/* Stripe Meter Event Log */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+      {/* Collapsible Technical Audit (for Judges / Developers) */}
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowTechAudit((v) => !v)}
+          className="w-full flex items-center justify-between px-5 py-3.5 text-left hover:bg-slate-50 transition"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
             <Activity className="h-4 w-4 text-indigo-600" />
-            Stripe Billing Meter Event Log ({state.meterLogs.length})
-          </h2>
-          <span className="text-[11px] text-slate-500">
-            Showing latest {Math.min(50, state.meterLogs.length)} events
-          </span>
-        </div>
+            Technical Audit: Stripe Objects &amp; Daily Billing Events (
+            {state.meterLogs.length})
+          </div>
+          {showTechAudit ? (
+            <ChevronUp className="h-4 w-4 text-slate-500" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-slate-500" />
+          )}
+        </button>
 
-        {state.meterLogs.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">
-            No meter events emitted yet. Accept a bid and click +1d / +10d.
-          </p>
-        ) : (
-          <div className="overflow-x-auto max-h-80 overflow-y-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-3 font-semibold">Day</th>
-                  <th className="py-2 pr-3 font-semibold">Meter</th>
-                  <th className="py-2 pr-3 font-semibold">Dollar-Days</th>
-                  <th className="py-2 pr-3 font-semibold">Est. Charge</th>
-                  <th className="py-2 pr-3 font-semibold">Delivery Mode</th>
-                  <th className="py-2 font-semibold">Stripe Event ID</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.meterLogs.slice(0, 50).map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-2 pr-3 font-mono">D{m.sim_day}</td>
-                    <td className="py-2 pr-3 font-mono font-semibold text-indigo-700">
-                      {m.meter}
-                    </td>
-                    <td className="py-2 pr-3 font-mono">
-                      {m.value.toLocaleString()}
-                    </td>
-                    <td className="py-2 pr-3 font-mono font-semibold">
-                      ${m.estimated_cost_usd.toFixed(2)}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          m.mode === "stripe_live"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {m.mode}
-                      </span>
-                    </td>
-                    <td className="py-2 font-mono text-[11px] text-slate-600">
-                      {m.stripe_event_ref ?? "local"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {showTechAudit && (
+          <div className="border-t border-slate-100 p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3 text-[11px] font-mono text-slate-700">
+              <div>
+                <span className="text-slate-500">DB Backend:</span>{" "}
+                {state.stripe.dbBackend}
+              </div>
+              <div>
+                <span className="text-slate-500">Customer:</span>{" "}
+                {state.stripe.supplierCustomerId ?? "—"}
+              </div>
+              <div>
+                <span className="text-slate-500">Subscription:</span>{" "}
+                {state.stripe.subscriptionId ?? "—"}
+              </div>
+              <div>
+                <span className="text-slate-500">Financing Meter:</span>{" "}
+                {state.stripe.financingMeterId ?? "—"}
+              </div>
+              <div>
+                <span className="text-slate-500">FX Meter:</span>{" "}
+                {state.stripe.fxMeterId ?? "—"}
+              </div>
+              <div>
+                <span className="text-slate-500">Credit Grant:</span>{" "}
+                {state.stripe.creditGrantId ?? "—"}
+              </div>
+            </div>
+
+            {state.meterLogs.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                No billing meter events emitted yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3 font-semibold">Day</th>
+                      <th className="py-2 pr-3 font-semibold">Meter</th>
+                      <th className="py-2 pr-3 font-semibold">Dollar-Days</th>
+                      <th className="py-2 pr-3 font-semibold">Est. Charge</th>
+                      <th className="py-2 pr-3 font-semibold">Mode</th>
+                      <th className="py-2 font-semibold">Stripe Event ID</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {state.meterLogs.slice(0, 50).map((m) => (
+                      <tr key={m.id}>
+                        <td className="py-2 pr-3 font-mono">D{m.sim_day}</td>
+                        <td className="py-2 pr-3 font-mono font-semibold text-indigo-700">
+                          {m.meter}
+                        </td>
+                        <td className="py-2 pr-3 font-mono">
+                          {m.value.toLocaleString()}
+                        </td>
+                        <td className="py-2 pr-3 font-mono font-semibold">
+                          ${m.estimated_cost_usd.toFixed(2)}
+                        </td>
+                        <td className="py-2 pr-3">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              m.mode === "stripe_live"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {m.mode}
+                          </span>
+                        </td>
+                        <td className="py-2 font-mono text-[11px] text-slate-600">
+                          {m.stripe_event_ref ?? "local"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -45,13 +45,13 @@ function BuyerInvoiceApprovalInner() {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-3">
         <p className="text-sm font-semibold text-slate-800">
-          Invoice not found (may have been reset).
+          Invoice not found (or demo was reset).
         </p>
         <Link
           href="/buyer"
           className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 underline"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Buyer Portal
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to All Invoices
         </Link>
       </div>
     );
@@ -76,10 +76,10 @@ function BuyerInvoiceApprovalInner() {
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              Buyer Accounts Payable View
+              Invoice Summary
             </div>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Invoice {invoice.invoice_number}
+              {invoice.invoice_number}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
               From <strong>{supplier?.name ?? "Kraków Dev Studio"}</strong> to{" "}
@@ -87,12 +87,12 @@ function BuyerInvoiceApprovalInner() {
             </p>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-500">Invoice Total</div>
+            <div className="text-xs text-slate-500">Amount Due</div>
             <div className="text-3xl font-bold font-mono text-slate-900">
               ${invoice.amount.toLocaleString()}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
-              Net-{invoice.terms_days} · Due Day {invoice.due_day}
+              Due Day {invoice.due_day} ({invoice.terms_days}-day terms)
             </div>
           </div>
         </div>
@@ -114,13 +114,13 @@ function BuyerInvoiceApprovalInner() {
                   }`}
                 />
                 {isApproved
-                  ? "Irrevocable Payment Commitment Recorded"
-                  : "One-Click Invoice Acceptance"}
+                  ? "Invoice Approved & Confirmed"
+                  : "Step 1: Confirm & Approve Invoice"}
               </div>
               <p className="text-xs text-slate-600 max-w-lg">
                 {isApproved
-                  ? `Approved at ${invoice.approved_at ? new Date(invoice.approved_at).toLocaleTimeString() : "Day 0"}. Your payment terms stay Net-${invoice.terms_days}, and the supplier can now receive instant liquidity priced on ${buyer?.company.name}'s Rating ${buyer?.rating}.`
-                  : `Click Approve to confirm goods/services were received and commit to paying $${invoice.amount.toLocaleString()} on Day ${invoice.due_day}. Costs you $0 and keeps your Net-${invoice.terms_days} terms.`}
+                  ? `Approved! Your due date remains Day ${invoice.due_day}, and ${supplier?.name ?? "your supplier"} can now receive early cash based on ${buyer?.company.name}'s payment track record.`
+                  : `Click Approve to confirm you received the goods/services and will pay $${invoice.amount.toLocaleString()} on Day ${invoice.due_day}. Costs $0 and keeps your ${invoice.terms_days}-day terms.`}
               </p>
             </div>
 
@@ -141,32 +141,31 @@ function BuyerInvoiceApprovalInner() {
           </div>
         </div>
 
-        {/* Anti-Fraud Context Note */}
-        <div className="rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600">
-          <strong>Why this matters (anti-fraud):</strong> No invoice can enter
-          the Tenor exchange without verified buyer approval tied to the
-          buyer&apos;s Stripe customer &amp; payment history.
-        </div>
-
         {/* Payment Action */}
         <div className="rounded-xl border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <CreditCard className="h-4 w-4 text-slate-700" />
-              Pay Invoice on Due Date (Stripe Hosted Invoice)
+              Step 2: Pay Invoice on Due Date
             </div>
-            <span className="text-xs font-mono uppercase font-bold text-slate-600">
-              Status: {invoice.status}
+            <span className="text-xs font-semibold text-slate-600">
+              Status:{" "}
+              {invoice.status === "paid"
+                ? "Paid"
+                : invoice.status === "open"
+                  ? "Awaiting Approval"
+                  : "Ready to Pay"}
             </span>
           </div>
 
           {invoice.status === "paid" ? (
             <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900 flex items-center justify-between">
               <span className="font-semibold">
-                Paid in full! Meters stopped &amp; settlement ledger finalized.
+                Payment received! Your supplier&apos;s statement has been
+                updated automatically.
               </span>
               <Link href="/ledger" className="font-bold underline">
-                View Ledger →
+                View Breakdown →
               </Link>
             </div>
           ) : (
@@ -179,14 +178,12 @@ function BuyerInvoiceApprovalInner() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
                   >
-                    Open Stripe Hosted Invoice to Pay
+                    Pay Online (Hosted Checkout)
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 ) : (
                   <span className="text-xs text-slate-500">
-                    Hosted Stripe URL unavailable (add{" "}
-                    <code className="font-mono">STRIPE_SECRET_KEY</code> for
-                    live test-card checkout).
+                    Online payment link unavailable in local demo mode.
                   </span>
                 )}
 
@@ -200,21 +197,19 @@ function BuyerInvoiceApprovalInner() {
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {state.stripe.configured
-                    ? "I Paid on Stripe — Sync & Settle"
-                    : "Simulate Payment & Settle"}
+                    ? "I Completed Payment — Refresh Status"
+                    : "Simulate Payment"}
                 </button>
               </div>
 
               {invoice.hosted_url && (
                 <p className="text-xs text-slate-500">
-                  Use Stripe test card{" "}
+                  Demo test card:{" "}
                   <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
                     4242 4242 4242 4242
                   </code>{" "}
-                  (any future expiry, any 3-digit CVC). When webhook{" "}
-                  <code className="font-mono">invoice.paid</code> arrives (or
-                  after clicking Sync), both meters stop and the financier is
-                  repaid automatically.
+                  (any future expiry &amp; 3-digit CVC). Once paid, fees stop
+                  automatically and everyone gets settled.
                 </p>
               )}
             </div>

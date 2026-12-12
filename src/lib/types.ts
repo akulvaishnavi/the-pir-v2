@@ -166,6 +166,7 @@ export interface StripeStatus {
 }
 
 export interface AppState {
+  onboarded: boolean;
   clock: SimClock;
   stripe: StripeStatus;
   supplier: Company | null;
