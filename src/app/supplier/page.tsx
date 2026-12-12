@@ -5,10 +5,12 @@ import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
+  Award,
   CheckCircle2,
   Coins,
   ExternalLink,
   FilePlus2,
+  History,
   Lock,
   ShieldCheck,
   TrendingUp,
@@ -42,6 +44,7 @@ export default function SupplierInvoicesPage() {
   const [fxToggleByInvoice, setFxToggleByInvoice] = useState<
     Record<string, boolean>
   >({});
+  const [expandedBuyerId, setExpandedBuyerId] = useState<string | null>(null);
 
   if (loading || !state) {
     return (
@@ -52,6 +55,8 @@ export default function SupplierInvoicesPage() {
   }
 
   const supplier = state.supplier;
+  const selectedBuyer =
+    state.buyers.find((b) => b.company.id === buyerId) ?? null;
   const activeCover =
     state.fxCovers.find((c) => c.status === "active") ??
     state.fxCovers[0] ??
@@ -216,6 +221,25 @@ export default function SupplierInvoicesPage() {
                 </option>
               ))}
             </select>
+            {selectedBuyer && (
+              <div className="mt-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between">
+                <span>
+                  Track record: <strong>{selectedBuyer.invoices_paid} paid</strong>{" "}
+                  · {selectedBuyer.avg_days_late}d avg delay
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 font-bold ${
+                    selectedBuyer.rating === "A"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : selectedBuyer.rating === "B"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  Score {selectedBuyer.rating}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -605,6 +629,109 @@ export default function SupplierInvoicesPage() {
         />
         <MeterBurnChart meterLogs={state.meterLogs} />
       </div>
+
+      {/* Buyer Payment Track Record (Visible to Supplier to Vet Buyers & Pricing) */}
+      <section id="buyer-track-record" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <History className="h-4 w-4 text-indigo-600" />
+              Buyer Payment Track Record
+            </h2>
+            <p className="text-xs text-slate-500">
+              See how reliably each buyer pays past invoices. Higher buyer
+              trust scores unlock lower daily rates for you once approved.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {state.buyers.map((b) => {
+            const isExpanded = expandedBuyerId === b.company.id;
+            return (
+              <div
+                key={b.company.id}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">
+                      {b.company.name}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {b.company.country} · {b.invoices_paid} historical
+                      invoices
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      b.rating === "A"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : b.rating === "B"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    <Award className="h-3 w-3" /> Score {b.rating}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
+                  <div>
+                    <div className="text-slate-500">Avg Delay</div>
+                    <div className="font-mono font-bold text-slate-900">
+                      {b.avg_days_late} days
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">On-Time Rate</div>
+                    <div className="font-mono font-bold text-slate-900">
+                      {b.on_time_pct}%
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedBuyerId(isExpanded ? null : b.company.id)
+                  }
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  {isExpanded
+                    ? "Hide past invoices"
+                    : `View ${b.history.length} past payments`}
+                </button>
+
+                {isExpanded && (
+                  <div className="max-h-44 overflow-y-auto border-t border-slate-100 pt-2 space-y-1 text-[11px]">
+                    {b.history.map((h) => (
+                      <div
+                        key={h.id}
+                        className="flex justify-between font-mono text-slate-600"
+                      >
+                        <span>{h.invoice_ref}</span>
+                        <span>${h.amount.toLocaleString()}</span>
+                        <span
+                          className={
+                            h.days_late <= 3
+                              ? "text-emerald-700 font-semibold"
+                              : h.days_late <= 15
+                                ? "text-amber-700 font-semibold"
+                                : "text-rose-700 font-semibold"
+                          }
+                        >
+                          {h.days_late === 0 ? "On time" : `+${h.days_late}d`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

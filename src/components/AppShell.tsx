@@ -11,7 +11,6 @@ import {
   Clock,
   FastForward,
   FileText,
-  History,
   Landmark,
   Layers,
   RefreshCw,
@@ -52,7 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     {
       href: "/supplier",
-      label: "2. Send & Manage Invoices",
+      label: "2. Invoices & Buyer Track Record",
       icon: FileText,
       active: pathname.startsWith("/supplier"),
     },
@@ -73,7 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const buyerSubMenu = [
     {
       href: "/buyer",
-      label: "All Invoices",
+      label: "My Invoices",
       icon: FileText,
       active: pathname === "/buyer",
     },
@@ -85,12 +84,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       icon: CheckCircle2,
       active:
         pathname.startsWith("/buyer/") && !pathname.startsWith("/buyer/history"),
-    },
-    {
-      href: "/buyer/history",
-      label: "Buyer Payment Track Record",
-      icon: History,
-      active: pathname.startsWith("/buyer/history"),
     },
   ];
 
@@ -209,41 +202,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Primary Role Tabs */}
-          <div className="flex items-center gap-1.5 pb-2">
-            <Link
-              href={state?.onboarded ? "/supplier" : "/"}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                isSupplierSection
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <Building2 className="h-3.5 w-3.5" />
-              Supplier
-            </Link>
-            <Link
-              href="/buyer"
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                isBuyerSection
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Buyer
-            </Link>
-            <Link
-              href="/financier"
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                isLenderSection
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <Landmark className="h-3.5 w-3.5" />
-              Lenders
-            </Link>
+          {/* Primary Role Portals (Demo Switcher — separate in production) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+                Portal:
+              </span>
+              <Link
+                href={state?.onboarded ? "/supplier" : "/"}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                  isSupplierSection
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Supplier
+              </Link>
+              <Link
+                href="/buyer"
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                  isBuyerSection
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Buyer
+              </Link>
+              <Link
+                href="/financier"
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                  isLenderSection
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Landmark className="h-3.5 w-3.5" />
+                Lenders
+              </Link>
+            </div>
+            <span className="text-[11px] text-slate-400 hidden md:inline">
+              Demo switcher — each role sees only their own isolated portal in production
+            </span>
           </div>
         </div>
 
