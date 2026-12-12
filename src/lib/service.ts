@@ -192,6 +192,8 @@ export async function createTradeInvoice(params: {
 
   if (isStripeConfigured() && buyer?.stripe_customer_id) {
     const res = await createAndFinalizeStripeInvoice({
+      buyerCompanyId: buyer.id,
+      buyerName: buyer.name,
       buyerCustomerId: buyer.stripe_customer_id,
       amountUsd: params.amount,
       description,

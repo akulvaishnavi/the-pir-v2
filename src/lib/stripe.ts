@@ -29,6 +29,38 @@ export function getStripeClient(): Stripe | null {
   return stripeClient;
 }
 
+const COMPANY_ADDRESSES: Record<
+  string,
+  { line1: string; city: string; state?: string; postal_code: string; country: string }
+> = {
+  sup_krakow: {
+    line1: "ul. Zabłocie 23",
+    city: "Kraków",
+    postal_code: "30-701",
+    country: "PL",
+  },
+  buy_acme: {
+    line1: "350 Fifth Avenue, Suite 4100",
+    city: "New York",
+    state: "NY",
+    postal_code: "10118",
+    country: "US",
+  },
+  buy_northwind: {
+    line1: "1200 Harbor Blvd",
+    city: "Seattle",
+    state: "WA",
+    postal_code: "98101",
+    country: "US",
+  },
+  buy_globex: {
+    line1: "Friedrichstraße 114A",
+    city: "Berlin",
+    postal_code: "10117",
+    country: "DE",
+  },
+};
+
 export interface ProvisionResult {
   provisioned: boolean;
   supplierCustomerId: string | null;
@@ -69,11 +101,24 @@ export async function ensureStripeInfrastructure(): Promise<ProvisionResult> {
     if (company.role === "financier") continue;
 
     let customerId = company.stripe_customer_id;
+    const addr = COMPANY_ADDRESSES[company.id] ?? {
+      line1: "100 Commerce Way",
+      city: "New York",
+      state: "NY",
+      postal_code: "10001",
+      country: company.country === "UK" ? "GB" : company.country,
+    };
+
     if (customerId) {
       try {
         const existing = await stripe.customers.retrieve(customerId);
         if ("deleted" in existing && existing.deleted) {
           customerId = null;
+        } else if (!existing.address?.line1) {
+          await stripe.customers.update(customerId, {
+            name: company.name,
+            address: addr,
+          });
         }
       } catch {
         customerId = null;
@@ -84,6 +129,7 @@ export async function ensureStripeInfrastructure(): Promise<ProvisionResult> {
       const created = await stripe.customers.create({
         name: company.name,
         email: company.email,
+        address: addr,
         metadata: {
           tenor_company_id: company.id,
           tenor_role: company.role,
@@ -321,6 +367,8 @@ export async function fetchStripeCreditBalanceUsd(
 }
 
 export async function createAndFinalizeStripeInvoice(params: {
+  buyerCompanyId?: string;
+  buyerName?: string;
   buyerCustomerId: string;
   amountUsd: number;
   description: string;
@@ -330,6 +378,22 @@ export async function createAndFinalizeStripeInvoice(params: {
 }): Promise<{ stripeInvoiceId: string; hostedUrl: string } | null> {
   const stripe = getStripeClient();
   if (!stripe) return null;
+
+  // Ensure buyer customer has a valid export address (required for India-domiciled Stripe accounts)
+  const existingCust = await stripe.customers.retrieve(params.buyerCustomerId);
+  if (!("deleted" in existingCust && existingCust.deleted) && !existingCust.address?.line1) {
+    const addr = (params.buyerCompanyId && COMPANY_ADDRESSES[params.buyerCompanyId]) || {
+      line1: "350 Fifth Avenue, Suite 4100",
+      city: "New York",
+      state: "NY",
+      postal_code: "10118",
+      country: "US",
+    };
+    await stripe.customers.update(params.buyerCustomerId, {
+      name: params.buyerName ?? existingCust.name ?? "Acme Retail Inc.",
+      address: addr,
+    });
+  }
 
   const amountCents = Math.round(params.amountUsd * 100);
   const draftInvoice = await stripe.invoices.create({
