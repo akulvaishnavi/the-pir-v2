@@ -89,7 +89,7 @@ export function BuyerTrackRecord({
                     <span className="font-semibold text-slate-800">
                       {live.length === 0
                         ? "None"
-                        : `${live.length} · $${exposure.toLocaleString()}`}
+                        : `${live.length} · $${exposure.toLocaleString("en-US")}`}
                     </span>
                   </div>
                 )}
@@ -109,7 +109,7 @@ export function BuyerTrackRecord({
                   {b.history.map((h) => (
                     <div key={h.id} className="flex justify-between text-slate-600">
                       <span>{h.invoice_ref}</span>
-                      <span>${h.amount.toLocaleString()}</span>
+                      <span>${h.amount.toLocaleString("en-US")}</span>
                       <span
                         className={
                           h.days_late <= 3

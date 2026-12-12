@@ -119,7 +119,7 @@ export default function SupplierInvoicesPage() {
           <div className="mt-1 text-xs text-slate-500">
             Cash Wallet:{" "}
             <span className="font-mono font-semibold text-slate-800">
-              ${(supplier?.wallet_balance ?? 0).toLocaleString()}
+              ${(supplier?.wallet_balance ?? 0).toLocaleString("en-US")}
             </span>{" "}
             · Home: {supplier?.home_currency ?? "PLN"}
           </div>
@@ -133,8 +133,8 @@ export default function SupplierInvoicesPage() {
             <Activity className="h-3.5 w-3.5 text-indigo-600" />
           </div>
           <div className="mt-1 text-sm font-bold font-mono text-indigo-700">
-            ${financingDollarDays.toLocaleString()} fin · $
-            {fxDollarDays.toLocaleString()} fx
+            ${financingDollarDays.toLocaleString("en-US")} fin · $
+            {fxDollarDays.toLocaleString("en-US")} fx
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
             Dollar-days metered ({liveStripeCount} live Stripe events)
@@ -183,7 +183,7 @@ export default function SupplierInvoicesPage() {
                     }`}
                   >
                     {mtm.savedPln >= 0 ? "+" : ""}PLN{" "}
-                    {mtm.savedPln.toLocaleString()}
+                    {mtm.savedPln.toLocaleString("en-US")}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
                     Locked @ {activeCover.locked_rate.toFixed(2)} vs spot{" "}
@@ -304,13 +304,13 @@ export default function SupplierInvoicesPage() {
             <div className="flex justify-between text-slate-700">
               <span>Day-1 Cash ({Math.round(previewPricing.advancePct * 100)}%)</span>
               <span className="font-mono font-bold">
-                ${previewNet.cashTodayUsd.toLocaleString()}
+                ${previewNet.cashTodayUsd.toLocaleString("en-US")}
               </span>
             </div>
             <div className="flex justify-between text-slate-700">
               <span>Est. Net Receivable Value ({termsDays}d)</span>
               <span className="font-mono font-bold text-indigo-700">
-                ${previewNet.estNetProceedsUsd.toLocaleString()} (
+                ${previewNet.estNetProceedsUsd.toLocaleString("en-US")} (
                 {previewNet.centsOnDollar.toFixed(1)}¢/$)
               </span>
             </div>
@@ -412,7 +412,7 @@ export default function SupplierInvoicesPage() {
                       <div className="mt-1 text-xs text-slate-500">
                         Face Value:{" "}
                         <strong className="text-slate-900 font-mono">
-                          ${inv.amount.toLocaleString()}
+                          ${inv.amount.toLocaleString("en-US")}
                         </strong>{" "}
                         · Due Day {inv.due_day} (Net-{inv.terms_days})
                       </div>
@@ -537,14 +537,14 @@ export default function SupplierInvoicesPage() {
 
                                 <div>
                                   <div className="font-mono text-sm font-bold text-indigo-700">
-                                    ${net.cashTodayUsd.toLocaleString()} today (
+                                    ${net.cashTodayUsd.toLocaleString("en-US")} today (
                                     {Math.round(b.advance_pct * 100)}%)
                                   </div>
                                   <div className="text-[11px] text-slate-600">
-                                    ≈ PLN {landsPln.toLocaleString()} · Net
+                                    ≈ PLN {landsPln.toLocaleString("en-US")} · Net
                                     value{" "}
                                     <strong className="text-slate-900">
-                                      ${net.estNetProceedsUsd.toLocaleString()} (
+                                      ${net.estNetProceedsUsd.toLocaleString("en-US")} (
                                       {net.centsOnDollar.toFixed(1)}¢/$)
                                     </strong>
                                   </div>
@@ -609,7 +609,7 @@ export default function SupplierInvoicesPage() {
                         <div>
                           <div className="text-slate-500">Cash Received</div>
                           <div className="font-mono font-bold text-slate-900">
-                            ${financing.principal.toLocaleString()}
+                            ${financing.principal.toLocaleString("en-US")}
                           </div>
                         </div>
                         <div>

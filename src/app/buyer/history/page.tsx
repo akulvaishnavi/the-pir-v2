@@ -81,7 +81,7 @@ export default function BuyerHistoryPage() {
                   className="flex justify-between font-mono text-slate-600"
                 >
                   <span>{h.invoice_ref}</span>
-                  <span>${h.amount.toLocaleString()}</span>
+                  <span>${h.amount.toLocaleString("en-US")}</span>
                   <span
                     className={
                       h.days_late <= 3

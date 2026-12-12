@@ -104,7 +104,7 @@ function BuyerInvoiceApprovalInner() {
                 isOverdue ? "text-rose-700" : "text-slate-900"
               }`}
             >
-              ${totalDueNow.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              ${totalDueNow.toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
               Fixed Term: Due Day {invoice.due_day} (Net-{invoice.terms_days})
@@ -153,7 +153,7 @@ function BuyerInvoiceApprovalInner() {
               <p className="text-xs text-slate-600 max-w-lg">
                 {isApproved
                   ? `Confirmed! Your payment term is fixed through Day ${invoice.due_day} ($0 penalty if paid on time; ${(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day late penalty applies only after Day ${invoice.due_day}).`
-                  : `Confirm goods/services were received and approve paying $${invoice.amount.toLocaleString()} by Day ${invoice.due_day}. Costs $0 if paid on time; ${(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day penalty applies only if Day ${invoice.due_day} is missed.`}
+                  : `Confirm goods/services were received and approve paying $${invoice.amount.toLocaleString("en-US")} by Day ${invoice.due_day}. Costs $0 if paid on time; ${(LATE_PENALTY_DAILY_RATE * 100).toFixed(2)}%/day penalty applies only if Day ${invoice.due_day} is missed.`}
               </p>
             </div>
 

@@ -181,7 +181,7 @@ export function MeterBurnChart({ meterLogs }: { meterLogs: MeterLogEntry[] }) {
                 dataKey="financing"
                 name="Early Cash Fee"
                 stackId="a"
-                fill="#8a82d9"
+                fill="#c4bef4"
                 radius={[0, 0, 0, 0]}
               />
               <Bar

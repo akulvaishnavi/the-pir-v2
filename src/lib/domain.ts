@@ -309,7 +309,7 @@ export function buildSettlementPlan(params: {
       entries.push({
         invoice_id: invoiceId,
         sim_day: currentDay,
-        party: "Tenor FX Desk",
+        party: "The Pir FX desk",
         type: "cover_premium",
         amount: coverPremiumUsd,
         currency: "USD",
@@ -415,7 +415,7 @@ export function buildSettlementPlan(params: {
   entries.push({
     invoice_id: invoiceId,
     sim_day: currentDay,
-    party: "Tenor Platform",
+    party: "The Pir",
     type: "platform_fee",
     amount: platformFeeUsd,
     currency: "USD",
@@ -427,7 +427,7 @@ export function buildSettlementPlan(params: {
     entries.push({
       invoice_id: invoiceId,
       sim_day: currentDay,
-      party: "Tenor FX Desk",
+      party: "The Pir FX desk",
       type: "cover_premium",
       amount: coverPremiumUsd,
       currency: "USD",

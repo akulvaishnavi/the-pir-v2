@@ -130,7 +130,7 @@ export default function LedgerPage() {
                     <div className="flex justify-between text-emerald-700 font-semibold pt-1">
                       <dt>Saved by Exchange Rate Lock</dt>
                       <dd className="font-mono">
-                        {fxSaved >= 0 ? "+" : ""}PLN {fxSaved.toLocaleString()}
+                        {fxSaved >= 0 ? "+" : ""}PLN {fxSaved.toLocaleString("en-US")}
                       </dd>
                     </div>
                   </dl>
@@ -186,7 +186,7 @@ export default function LedgerPage() {
                       </td>
                       <td className="py-2 pr-3 font-mono font-bold text-slate-900">
                         {row.currency === "PLN" ? "PLN " : "$"}
-                        {row.amount.toLocaleString(undefined, {
+                        {row.amount.toLocaleString("en-US", {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
@@ -274,7 +274,7 @@ export default function LedgerPage() {
                           {m.meter}
                         </td>
                         <td className="py-2 pr-3 font-mono">
-                          {m.value.toLocaleString()}
+                          {m.value.toLocaleString("en-US")}
                         </td>
                         <td className="py-2 pr-3 font-mono font-semibold">
                           ${m.estimated_cost_usd.toFixed(2)}

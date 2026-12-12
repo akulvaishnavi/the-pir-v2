@@ -107,7 +107,7 @@ export default function ExchangePage() {
                   <div className="mt-1 text-xs text-slate-500">
                     Face Value:{" "}
                     <strong className="font-mono text-slate-900">
-                      ${inv.amount.toLocaleString()}
+                      ${inv.amount.toLocaleString("en-US")}
                     </strong>{" "}
                     · Due Day {inv.due_day} (Net-{inv.terms_days}) · FX Vol: 8%
                   </div>
@@ -192,10 +192,10 @@ export default function ExchangePage() {
                           </td>
                           <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900">
                             {Math.round(b.advance_pct * 100)}% ($
-                            {round2(net.cashTodayUsd).toLocaleString()})
+                            {round2(net.cashTodayUsd).toLocaleString("en-US")})
                           </td>
                           <td className="py-2.5 pr-3 font-mono text-slate-800">
-                            ${net.estNetProceedsUsd.toLocaleString()} (
+                            ${net.estNetProceedsUsd.toLocaleString("en-US")} (
                             {net.centsOnDollar.toFixed(1)}¢/$)
                           </td>
                           <td className="py-2.5 text-right">

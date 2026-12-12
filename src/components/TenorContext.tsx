@@ -254,7 +254,7 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
         setState(data.state);
         showToast(
           "success",
-          `Advanced $${data.financing.principal.toLocaleString()}! Meters armed${data.fxCover ? ` + FX locked at ${data.fxCover.locked_rate.toFixed(4)} USD/PLN` : ""}.`
+          `Advanced $${data.financing.principal.toLocaleString("en-US")}! Meters armed${data.fxCover ? ` + FX locked at ${data.fxCover.locked_rate.toFixed(4)} USD/PLN` : ""}.`
         );
       } catch (err) {
         showToast("error", (err as Error).message);

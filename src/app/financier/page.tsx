@@ -72,13 +72,13 @@ export default function FinancierPage() {
                 <div>
                   <div className="text-slate-500">Available Capital</div>
                   <div className="font-mono text-base font-bold text-slate-900">
-                    ${fin.wallet_balance.toLocaleString()}
+                    ${fin.wallet_balance.toLocaleString("en-US")}
                   </div>
                 </div>
                 <div>
                   <div className="text-slate-500">Deployed Now</div>
                   <div className="font-mono text-base font-bold text-indigo-700">
-                    ${activeDeployed.toLocaleString()}
+                    ${activeDeployed.toLocaleString("en-US")}
                   </div>
                 </div>
               </div>
@@ -174,7 +174,7 @@ export default function FinancierPage() {
                         {fin?.name}
                       </td>
                       <td className="py-3 pr-3 font-mono font-semibold">
-                        ${f.principal.toLocaleString()}
+                        ${f.principal.toLocaleString("en-US")}
                       </td>
                       <td className="py-3 pr-3 font-mono text-indigo-700">
                         {(activeRate * 100).toFixed(3)}%/d (

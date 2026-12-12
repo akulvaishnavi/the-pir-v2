@@ -428,7 +428,7 @@ export async function acceptBidAndActivate(params: {
   const connectTransferRef = await tryCreateConnectTransfer({
     destinationAccountId: supplier.stripe_account_id,
     amountUsd: principal,
-    description: `Tenor Day-1 advance on ${invoice.invoice_number}`,
+    description: `The Pir day-1 advance on ${invoice.invoice_number}`,
     transferGroup: invoice.id,
   });
 

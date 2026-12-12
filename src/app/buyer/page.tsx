@@ -87,7 +87,7 @@ export default function BuyerDirectoryPage() {
                   <div className="mt-1.5 text-xs text-slate-600">
                     Bill To: <strong>{buyer?.company.name}</strong> ·{" "}
                     <span className="font-mono font-semibold text-slate-900">
-                      ${inv.amount.toLocaleString()}
+                      ${inv.amount.toLocaleString("en-US")}
                     </span>{" "}
                     · Due in {inv.terms_days} days
                   </div>

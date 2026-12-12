@@ -242,7 +242,7 @@ export async function ensureStripeInfrastructure(): Promise<ProvisionResult> {
   let productId = await getStripeStateValue("product_id");
   if (!productId) {
     const product = await stripe.products.create({
-      name: "Tenor Usage-Based Receivables Plan",
+      name: "The Pir usage-based receivables plan",
       description:
         "Daily metered financing and FX cover dollar-days for cross-border invoices.",
     });
@@ -315,7 +315,7 @@ export async function ensureStripeInfrastructure(): Promise<ProvisionResult> {
     try {
       const grant = await stripe.billing.creditGrants.create({
         customer: supplierCustomerId,
-        name: "Tenor Launch Credits ($500)",
+        name: "The Pir launch credits ($500)",
         category: "promotional",
         amount: {
           type: "monetary",
