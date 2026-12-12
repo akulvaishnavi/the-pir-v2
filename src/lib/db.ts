@@ -135,17 +135,22 @@ let pgPool: PgPool | null = null;
 let sqliteDb: SqliteDatabase | null = null;
 let initPromise: Promise<void> | null = null;
 
+export function getDatabaseUrl(): string {
+  return process.env.DATABASE_URL || process.env.db_test || "";
+}
+
 export function getDbBackend(): DbBackend {
-  return process.env.DATABASE_URL ? "postgres" : "sqlite";
+  return getDatabaseUrl() ? "postgres" : "sqlite";
 }
 
 function getPgPool(): PgPool {
   if (!pgPool) {
+    const connStr = getDatabaseUrl();
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Pool } = require("pg") as typeof import("pg");
     pgPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.DATABASE_URL?.includes("localhost")
+      connectionString: connStr,
+      ssl: connStr.includes("localhost")
         ? false
         : { rejectUnauthorized: false },
     });

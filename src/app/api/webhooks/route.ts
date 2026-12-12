@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { dbRun } from "@/lib/db";
 import { settleInvoicePaid } from "@/lib/service";
-import { getStripeClient, isWebhookSecretConfigured } from "@/lib/stripe";
+import {
+  getStripeClient,
+  getWebhookSecret,
+  isWebhookSecretConfigured,
+} from "@/lib/stripe";
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -22,7 +26,7 @@ export async function POST(req: NextRequest) {
       event = stripe.webhooks.constructEvent(
         rawBody,
         sig,
-        process.env.STRIPE_WEBHOOK_SECRET as string
+        getWebhookSecret()
       );
     } catch (err) {
       return NextResponse.json(

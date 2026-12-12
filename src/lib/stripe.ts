@@ -10,8 +10,16 @@ export function isStripeConfigured(): boolean {
   return key.startsWith("sk_test_") || key.startsWith("sk_live_");
 }
 
+export function getWebhookSecret(): string {
+  return (
+    process.env.STRIPE_WEBHOOK_SECRET ||
+    process.env.stripe_webhook_secret ||
+    ""
+  );
+}
+
 export function isWebhookSecretConfigured(): boolean {
-  const sec = process.env.STRIPE_WEBHOOK_SECRET ?? "";
+  const sec = getWebhookSecret();
   return sec.startsWith("whsec_");
 }
 
