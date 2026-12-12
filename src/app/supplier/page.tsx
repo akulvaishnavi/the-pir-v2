@@ -23,6 +23,7 @@ import {
   computeFxMarkToMarket,
   impliedAnnualRatePct,
   round2,
+  suggestedDailyRateForRating,
 } from "@/lib/domain";
 
 export default function SupplierInvoicesPage() {
@@ -31,6 +32,7 @@ export default function SupplierInvoicesPage() {
     loading,
     busy,
     createInvoice,
+    fixInvoiceRate,
     acceptBid,
     syncInvoice,
   } = useTenor();
@@ -38,6 +40,12 @@ export default function SupplierInvoicesPage() {
   const [buyerId, setBuyerId] = useState("buy_acme");
   const [amount, setAmount] = useState("20000");
   const [termsDays, setTermsDays] = useState("60");
+  const [fixedRatePctOverride, setFixedRatePctOverride] = useState<
+    string | null
+  >(null);
+  const [rateDraftByInvoice, setRateDraftByInvoice] = useState<
+    Record<string, string>
+  >({});
   const [description, setDescription] = useState(
     "Cross-border software engineering sprint (Net-60)"
   );
@@ -57,6 +65,10 @@ export default function SupplierInvoicesPage() {
   const supplier = state.supplier;
   const selectedBuyer =
     state.buyers.find((b) => b.company.id === buyerId) ?? null;
+  const defaultSuggestedPct = (
+    suggestedDailyRateForRating(selectedBuyer?.rating ?? "A") * 100
+  ).toFixed(3);
+  const fixedRatePct = fixedRatePctOverride ?? defaultSuggestedPct;
   const activeCover =
     state.fxCovers.find((c) => c.status === "active") ??
     state.fxCovers[0] ??
@@ -68,12 +80,17 @@ export default function SupplierInvoicesPage() {
     e.preventDefault();
     const numericAmount = Number(amount);
     const numericTerms = Number(termsDays);
+    const numericDailyRate = Number(fixedRatePct) / 100;
     if (!numericAmount || numericAmount <= 0) return;
     await createInvoice({
       buyerId,
       amount: numericAmount,
       termsDays: numericTerms || 60,
       description,
+      fixedDailyRate:
+        !Number.isNaN(numericDailyRate) && numericDailyRate > 0
+          ? numericDailyRate
+          : undefined,
     });
   };
 
@@ -211,7 +228,10 @@ export default function SupplierInvoicesPage() {
             </label>
             <select
               value={buyerId}
-              onChange={(e) => setBuyerId(e.target.value)}
+              onChange={(e) => {
+                setBuyerId(e.target.value);
+                setFixedRatePctOverride(null);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
             >
               {state.buyers.map((b) => (
@@ -274,6 +294,34 @@ export default function SupplierInvoicesPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Daily Rate You Fix for This Buyer (%/day)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="0.005"
+                max="0.500"
+                step="0.001"
+                value={fixedRatePct}
+                onChange={(e) => setFixedRatePctOverride(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-indigo-500 focus:outline-none"
+              />
+              <span className="text-xs font-semibold text-slate-500 shrink-0">
+                %/day
+              </span>
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500">
+              You set the rate (lenders match it):{" "}
+              <strong className="text-slate-800">
+                {((Number(fixedRatePct) || 0) * 3.65).toFixed(1)}% annual
+              </strong>{" "}
+              · ~${(((Number(amount) || 0) * 0.9 * (Number(fixedRatePct) || 0)) / 100).toFixed(2)}
+              /day on 90% cash
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
               What is this invoice for?
             </label>
             <input
@@ -319,7 +367,11 @@ export default function SupplierInvoicesPage() {
               );
               const bids = state.bids
                 .filter((b) => b.invoice_id === inv.id)
-                .sort((a, b) => a.daily_rate - b.daily_rate);
+                .sort((a, b) => b.advance_pct - a.advance_pct);
+              const invFixedRate =
+                inv.fixed_daily_rate ?? bids[0]?.daily_rate ?? 0.00028;
+              const draftRatePct =
+                rateDraftByInvoice[inv.id] ?? (invFixedRate * 100).toFixed(3);
               const financing = state.financings.find(
                 (f) => f.invoice_id === inv.id
               );
@@ -387,7 +439,11 @@ export default function SupplierInvoicesPage() {
                         <strong className="text-slate-900 font-mono">
                           ${inv.amount.toLocaleString()}
                         </strong>{" "}
-                        · Due Day {inv.due_day} ({inv.terms_days}-day terms)
+                        · Due Day {inv.due_day} ({inv.terms_days}-day terms) ·
+                        Fixed Rate:{" "}
+                        <strong className="font-mono text-indigo-700">
+                          {(invFixedRate * 100).toFixed(3)}%/day
+                        </strong>
                       </div>
                     </div>
 
@@ -413,6 +469,50 @@ export default function SupplierInvoicesPage() {
                       )}
                     </div>
                   </div>
+
+                  {/* Supplier Fixed Rate Control (editable until funded) */}
+                  {(inv.status === "open" || inv.status === "approved") && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-700">
+                        <strong>Rate Fixed by You:</strong>{" "}
+                        <span className="font-mono font-bold text-indigo-700">
+                          {(invFixedRate * 100).toFixed(3)}%/day
+                        </span>{" "}
+                        ({impliedAnnualRatePct(invFixedRate)}% annual) — lenders
+                        must honor this rate
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0.005"
+                          max="0.500"
+                          step="0.001"
+                          value={draftRatePct}
+                          onChange={(e) =>
+                            setRateDraftByInvoice((prev) => ({
+                              ...prev,
+                              [inv.id]: e.target.value,
+                            }))
+                          }
+                          className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-mono text-slate-900"
+                        />
+                        <span className="text-slate-500">%/d</span>
+                        <button
+                          type="button"
+                          disabled={Boolean(busy)}
+                          onClick={() => {
+                            const dec = Number(draftRatePct) / 100;
+                            if (!Number.isNaN(dec) && dec > 0) {
+                              void fixInvoiceRate(inv.id, dec);
+                            }
+                          }}
+                          className="rounded-md border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
+                        >
+                          Fix Rate
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Step 2 Prompt */}
                   {inv.status === "open" && (
@@ -491,20 +591,21 @@ export default function SupplierInvoicesPage() {
                                   </span>
                                   {idx === 0 && (
                                     <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                                      LOWEST
+                                      HIGHEST CASH
                                     </span>
                                   )}
                                 </div>
                                 <div className="mt-1.5 font-mono text-sm font-bold text-indigo-700">
-                                  {(b.daily_rate * 100).toFixed(3)}% / day
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                  {impliedAnnualRatePct(b.daily_rate)}% annual ·{" "}
                                   {Math.round(b.advance_pct * 100)}% cash now ($
                                   {round2(
                                     inv.amount * b.advance_pct
                                   ).toLocaleString()}
                                   )
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  Matches your fixed rate:{" "}
+                                  {(b.daily_rate * 100).toFixed(3)}%/day (
+                                  {impliedAnnualRatePct(b.daily_rate)}% annual)
                                 </div>
                               </div>
 

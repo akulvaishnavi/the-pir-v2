@@ -54,6 +54,17 @@ export function baseDailyRateForRating(rating: BuyerRating): number {
   }
 }
 
+export function suggestedDailyRateForRating(rating: BuyerRating): number {
+  switch (rating) {
+    case "A":
+      return 0.00028; // 0.028% / day (~10.22% APR)
+    case "B":
+      return 0.00038; // 0.038% / day (~13.87% APR)
+    case "C":
+      return 0.00052; // 0.052% / day (~18.98% APR)
+  }
+}
+
 export interface GeneratedBidInput {
   id: string;
   invoice_id: string;
@@ -63,34 +74,30 @@ export interface GeneratedBidInput {
 }
 
 /**
- * Generates 3 ranked simulated financier bids based on buyer credit rating.
- * Follows PRD rule: daily_rate = base(rating) + jitter(-0.002%, +0.004%)
- * Wait: for Rating A (base 0.025%), adding small spreads yields ~0.028%, 0.031%, 0.035%
- * matching the demo script while honoring rating order (A < B < C).
+ * Generates 3 lender funding offers matching the Supplier's fixed buyer rate.
+ * Lenders do NOT override the rate; they compete on Day-1 advance % (92%, 90%, 85%).
  */
 export function generateSimulatedBids(
   invoiceId: string,
   rating: BuyerRating,
-  financiers: Company[]
+  financiers: Company[],
+  fixedDailyRate?: number | null
 ): GeneratedBidInput[] {
-  const base = baseDailyRateForRating(rating);
-  // Deterministic yet realistic offsets across the 3 financiers + slight jitter
-  const offsets = [0.00003, 0.00006, 0.0001]; // +0.003%, +0.006%, +0.010%
-  const advancePcts = [0.9, 0.9, 0.85];
+  const rate =
+    fixedDailyRate && fixedDailyRate > 0
+      ? Number(fixedDailyRate.toFixed(6))
+      : suggestedDailyRateForRating(rating);
+  const advancePcts = [0.92, 0.9, 0.85];
 
-  const raw = financiers.slice(0, 3).map((financier, idx) => {
-    const microJitter = ((Math.random() - 0.5) * 0.00002); // +-0.001%
-    const dailyRate = Math.max(0.00015, Number((base + offsets[idx] + microJitter).toFixed(6)));
-    return {
-      id: `bid_${invoiceId}_${financier.id}_${Date.now()}_${idx}`,
-      invoice_id: invoiceId,
-      financier_id: financier.id,
-      daily_rate: dailyRate,
-      advance_pct: advancePcts[idx] ?? 0.9,
-    };
-  });
+  const raw = financiers.slice(0, 3).map((financier, idx) => ({
+    id: `bid_${invoiceId}_${financier.id}_${Date.now()}_${idx}`,
+    invoice_id: invoiceId,
+    financier_id: financier.id,
+    daily_rate: rate,
+    advance_pct: advancePcts[idx] ?? 0.9,
+  }));
 
-  return raw.sort((a, b) => a.daily_rate - b.daily_rate);
+  return raw.sort((a, b) => b.advance_pct - a.advance_pct);
 }
 
 export function impliedAnnualRatePct(dailyRate: number): number {

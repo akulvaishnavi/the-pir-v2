@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
       amount?: number;
       termsDays?: number;
       description?: string;
+      fixedDailyRate?: number;
     };
 
     if (!body.buyerId || typeof body.amount !== "number") {
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
       amount: body.amount,
       termsDays: body.termsDays,
       description: body.description,
+      fixedDailyRate: body.fixedDailyRate,
     });
     const state = await getAppState();
     return NextResponse.json({ ...result, state }, { status: 201 });

@@ -47,6 +47,7 @@ const SCHEMA_STATEMENTS = [
     terms_days INTEGER NOT NULL DEFAULT 60,
     issue_day INTEGER NOT NULL,
     due_day INTEGER NOT NULL,
+    fixed_daily_rate DOUBLE PRECISION,
     status TEXT NOT NULL,
     approved_at TEXT,
     paid_at TEXT,
@@ -200,10 +201,19 @@ export async function ensureSchema(): Promise<void> {
         for (const stmt of SCHEMA_STATEMENTS) {
           await pool.query(stmt);
         }
+        await pool.query(
+          `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS fixed_daily_rate DOUBLE PRECISION;`
+        );
       } else {
         const db = getSqliteDb();
         for (const stmt of SCHEMA_STATEMENTS) {
           db.exec(stmt);
+        }
+        const cols = db
+          .prepare(`PRAGMA table_info(invoices)`)
+          .all() as Array<{ name: string }>;
+        if (!cols.some((c) => c.name === "fixed_daily_rate")) {
+          db.exec(`ALTER TABLE invoices ADD COLUMN fixed_daily_rate DOUBLE PRECISION;`);
         }
       }
     })();

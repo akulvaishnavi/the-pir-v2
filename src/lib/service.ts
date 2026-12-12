@@ -10,6 +10,7 @@ import {
   generateSimulatedBids,
   round2,
   round4,
+  suggestedDailyRateForRating,
 } from "./domain";
 import { ensureSeeded, seedDatabase } from "./seed";
 import {
@@ -75,7 +76,9 @@ export async function getAppState(): Promise<AppState> {
   const invoices = await dbAll<Invoice>(
     `SELECT * FROM invoices ORDER BY created_at DESC`
   );
-  const bids = await dbAll<Bid>(`SELECT * FROM bids ORDER BY daily_rate ASC`);
+  const bids = await dbAll<Bid>(
+    `SELECT * FROM bids ORDER BY advance_pct DESC, daily_rate ASC`
+  );
   const financings = await dbAll<Financing>(
     `SELECT * FROM financings ORDER BY start_day DESC`
   );
@@ -144,6 +147,7 @@ export async function createTradeInvoice(params: {
   amount: number;
   termsDays?: number;
   description?: string;
+  fixedDailyRate?: number;
 }): Promise<{ invoice: Invoice; stripeCreated: boolean; warning?: string }> {
   await ensureSeeded();
 
@@ -213,10 +217,20 @@ export async function createTradeInvoice(params: {
       "Stripe secret key missing: created invoice in local DB without Stripe hosted invoice URL.";
   }
 
+  const history = await dbAll<BuyerHistoryRecord>(
+    `SELECT * FROM buyer_history WHERE buyer_id = $1`,
+    [buyer!.id]
+  );
+  const buyerRating = computeBuyerMetrics(history).rating;
+  const fixedDailyRate =
+    params.fixedDailyRate && params.fixedDailyRate > 0
+      ? Number(params.fixedDailyRate.toFixed(6))
+      : suggestedDailyRateForRating(buyerRating);
+
   const now = new Date().toISOString();
   await dbRun(
-    `INSERT INTO invoices (id, invoice_number, supplier_id, buyer_id, stripe_invoice_id, hosted_url, amount, currency, terms_days, issue_day, due_day, status, approved_at, paid_at, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'USD', $8, $9, $10, 'open', NULL, NULL, $11)`,
+    `INSERT INTO invoices (id, invoice_number, supplier_id, buyer_id, stripe_invoice_id, hosted_url, amount, currency, terms_days, issue_day, due_day, fixed_daily_rate, status, approved_at, paid_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'USD', $8, $9, $10, $11, 'open', NULL, NULL, $12)`,
     [
       id,
       invoiceNumber,
@@ -228,6 +242,7 @@ export async function createTradeInvoice(params: {
       termsDays,
       clock.current_day,
       clock.current_day + termsDays,
+      fixedDailyRate,
       now,
     ]
   );
@@ -274,7 +289,8 @@ export async function approveInvoiceAndGenerateBids(
   const generated = generateSimulatedBids(
     invoiceId,
     metrics.rating,
-    financiers
+    financiers,
+    invoice.fixed_daily_rate
   );
 
   await dbRun(`DELETE FROM bids WHERE invoice_id = $1`, [invoiceId]);
@@ -297,11 +313,51 @@ export async function approveInvoiceAndGenerateBids(
     [invoiceId]
   );
   const bids = await dbAll<Bid>(
-    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY daily_rate ASC`,
+    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY advance_pct DESC, daily_rate ASC`,
     [invoiceId]
   );
 
   return { invoice: updatedInvoice!, bids };
+}
+
+export async function fixInvoiceRate(
+  invoiceId: string,
+  dailyRate: number
+): Promise<{ invoice: Invoice; bids: Bid[] }> {
+  await ensureSeeded();
+
+  if (Number.isNaN(dailyRate) || dailyRate <= 0 || dailyRate > 0.01) {
+    throw new Error("Daily rate must be between 0.001% and 1.000% per day.");
+  }
+
+  const invoice = await dbGet<Invoice>(
+    `SELECT * FROM invoices WHERE id = $1`,
+    [invoiceId]
+  );
+  if (!invoice) throw new Error("Invoice not found.");
+  if (invoice.status === "financed" || invoice.status === "paid") {
+    throw new Error(`Cannot change rate after invoice is ${invoice.status}.`);
+  }
+
+  const normalized = Number(dailyRate.toFixed(6));
+  await dbRun(
+    `UPDATE invoices SET fixed_daily_rate = $1 WHERE id = $2`,
+    [normalized, invoiceId]
+  );
+  await dbRun(
+    `UPDATE bids SET daily_rate = $1 WHERE invoice_id = $2 AND status = 'pending'`,
+    [normalized, invoiceId]
+  );
+
+  const updated = await dbGet<Invoice>(
+    `SELECT * FROM invoices WHERE id = $1`,
+    [invoiceId]
+  );
+  const bids = await dbAll<Bid>(
+    `SELECT * FROM bids WHERE invoice_id = $1 ORDER BY advance_pct DESC, daily_rate ASC`,
+    [invoiceId]
+  );
+  return { invoice: updated!, bids };
 }
 
 export async function acceptBidAndActivate(params: {

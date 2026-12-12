@@ -67,6 +67,7 @@ export interface Invoice {
   terms_days: number;
   issue_day: number;
   due_day: number;
+  fixed_daily_rate: number | null;
   status: InvoiceStatus;
   approved_at: string | null;
   paid_at: string | null;

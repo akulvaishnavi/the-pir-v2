@@ -12,8 +12,9 @@ import {
 } from "@/lib/domain";
 
 export default function ExchangePage() {
-  const { state, loading, busy, acceptBid } = useTenor();
+  const { state, loading, busy, acceptBid, fixInvoiceRate } = useTenor();
   const [fxToggle, setFxToggle] = useState<Record<string, boolean>>({});
+  const [rateDraft, setRateDraft] = useState<Record<string, string>>({});
 
   if (loading || !state) {
     return (
@@ -36,8 +37,8 @@ export default function ExchangePage() {
             Compare Lender Offers
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Once your buyer approves an invoice, lenders compete with daily
-            rates based on your buyer&apos;s payment track record.
+            You fix the daily rate for your buyer; lenders match your fixed
+            rate and compete on how much cash they advance upfront.
           </p>
         </div>
         <Link
@@ -75,7 +76,11 @@ export default function ExchangePage() {
           const buyer = state.buyers.find((b) => b.company.id === inv.buyer_id);
           const bids = state.bids
             .filter((b) => b.invoice_id === inv.id)
-            .sort((a, b) => a.daily_rate - b.daily_rate);
+            .sort((a, b) => b.advance_pct - a.advance_pct);
+          const invFixedRate =
+            inv.fixed_daily_rate ?? bids[0]?.daily_rate ?? 0.00028;
+          const draftPct =
+            rateDraft[inv.id] ?? (invFixedRate * 100).toFixed(3);
           const fxOn = fxToggle[inv.id] ?? true;
 
           return (
@@ -109,26 +114,64 @@ export default function ExchangePage() {
                     <strong className="font-mono text-slate-900">
                       ${inv.amount.toLocaleString()}
                     </strong>{" "}
-                    · Due in {inv.terms_days} days
+                    · Due in {inv.terms_days} days · Fixed by Supplier:{" "}
+                    <strong className="font-mono text-indigo-700">
+                      {(invFixedRate * 100).toFixed(3)}%/day
+                    </strong>
                   </div>
                 </div>
 
                 {inv.status === "approved" && (
-                  <label className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={fxOn}
-                      onChange={(e) =>
-                        setFxToggle((prev) => ({
-                          ...prev,
-                          [inv.id]: e.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 rounded"
-                    />
-                    <Lock className="h-3.5 w-3.5" />
-                    Lock Rate @ {state.currentSpotRate.toFixed(2)} PLN/USD
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
+                      <span className="font-semibold text-slate-700">
+                        Your Rate:
+                      </span>
+                      <input
+                        type="number"
+                        min="0.005"
+                        max="0.500"
+                        step="0.001"
+                        value={draftPct}
+                        onChange={(e) =>
+                          setRateDraft((prev) => ({
+                            ...prev,
+                            [inv.id]: e.target.value,
+                          }))
+                        }
+                        className="w-16 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs"
+                      />
+                      <span className="text-slate-500">%/d</span>
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => {
+                          const dec = Number(draftPct) / 100;
+                          if (!Number.isNaN(dec) && dec > 0) {
+                            void fixInvoiceRate(inv.id, dec);
+                          }
+                        }}
+                        className="rounded bg-indigo-600 px-2 py-0.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        Fix
+                      </button>
+                    </div>
+                    <label className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={fxOn}
+                        onChange={(e) =>
+                          setFxToggle((prev) => ({
+                            ...prev,
+                            [inv.id]: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 rounded"
+                      />
+                      <Lock className="h-3.5 w-3.5" />
+                      Lock Rate @ {state.currentSpotRate.toFixed(2)} PLN/USD
+                    </label>
+                  </div>
                 )}
               </div>
 

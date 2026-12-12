@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   terms_days INTEGER NOT NULL DEFAULT 60,
   issue_day INTEGER NOT NULL,
   due_day INTEGER NOT NULL,
+  fixed_daily_rate DOUBLE PRECISION,
   status TEXT NOT NULL CHECK (status IN ('draft', 'open', 'approved', 'listed', 'financed', 'paid', 'failed')),
   approved_at TEXT,
   paid_at TEXT,

@@ -34,7 +34,9 @@ interface TenorContextValue {
     amount: number;
     termsDays: number;
     description?: string;
+    fixedDailyRate?: number;
   }) => Promise<string | null>;
+  fixInvoiceRate: (invoiceId: string, dailyRate: number) => Promise<void>;
   approveInvoice: (invoiceId: string) => Promise<void>;
   acceptBid: (input: {
     invoiceId: string;
@@ -156,6 +158,7 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
       amount: number;
       termsDays: number;
       description?: string;
+      fixedDailyRate?: number;
     }): Promise<string | null> => {
       setBusy("Creating & finalizing Stripe Invoice...");
       try {
@@ -177,6 +180,31 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         showToast("error", (err as Error).message);
         return null;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [showToast]
+  );
+
+  const fixInvoiceRate = useCallback(
+    async (invoiceId: string, dailyRate: number) => {
+      setBusy("Updating your fixed daily rate for this buyer...");
+      try {
+        const res = await fetch(`/api/invoices/${invoiceId}/fix-rate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dailyRate }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to update rate");
+        setState(data.state);
+        showToast(
+          "success",
+          `Fixed rate set to ${(dailyRate * 100).toFixed(3)}%/day for ${data.invoice.invoice_number}.`
+        );
+      } catch (err) {
+        showToast("error", (err as Error).message);
       } finally {
         setBusy(null);
       }
@@ -335,6 +363,7 @@ export function TenorProvider({ children }: { children: React.ReactNode }) {
         provisionStripe,
         onboardSupplier,
         createInvoice,
+        fixInvoiceRate,
         approveInvoice,
         acceptBid,
         advanceDays,
